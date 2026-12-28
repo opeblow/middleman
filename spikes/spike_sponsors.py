@@ -1,9 +1,9 @@
-"""Spike: Deepgram, Pinecone, Box through connectors, run INSIDE a Sprite.
+"""Spike: Deepgram, Pinecone, Box through connectors, run INSIDE a Sprite (Sprites 1).
 
-Discovers each gateway URL with `sprite-env connectors find <provider>`.
+Discovers each gateway URL with `curl https://api.sprites.dev/v1/gateway/list`.
 No sponsor key or token anywhere in this script or its environment.
 
-Usage (inside a test Sprite): python spike_sponsors.py
+Usage (inside the mm-desk Sprite): python3 spike_sponsors.py
 """
 from __future__ import annotations
 
@@ -16,20 +16,16 @@ import urllib.request
 
 
 def connector_gateway(provider: str) -> str:
+    """Sprites 1: list connected providers and return a gateway_base_url for <provider>."""
     result = subprocess.run(
-        ["sprite-env", "connectors", "find", provider],
+        ["curl", "-sS", "https://api.sprites.dev/v1/gateway/list"],
         capture_output=True, text=True, check=True,
     )
-    output = result.stdout.strip()
-    try:
-        data = json.loads(output)
-        if isinstance(data, dict):
-            for key in ("url", "gateway", "gateway_url", "endpoint"):
-                if key in data:
-                    return str(data[key])
-        return output
-    except json.JSONDecodeError:
-        return output
+    data = json.loads(result.stdout)
+    for conn in data.get("connections", []):
+        if conn.get("provider") == provider:
+            return conn["gateway_base_url"]
+    raise RuntimeError(f"No connected gateway for provider: {provider}")
 
 
 def request(method: str, url: str, body: bytes | None = None,
@@ -51,7 +47,6 @@ def request(method: str, url: str, body: bytes | None = None,
 
 
 def spike_deepgram(base: str) -> bool:
-    # TTS first -> audio bytes
     body = json.dumps({"text": "You overlap."}).encode()
     status, audio = request("POST", f"{base}/v1/speak", body, "application/json",
                             accept="audio/mpeg")
@@ -60,20 +55,19 @@ def spike_deepgram(base: str) -> bool:
     if status != 200:
         print(f"  {audio[:120] if isinstance(audio, bytes) else audio}")
         return False
-    # STT on that audio
     status, text = request("POST", f"{base}/v1/listen", audio, "audio/mpeg")
     print(f"Deepgram /v1/listen -> {status} {text[:200] if isinstance(text, bytes) else text}")
     return status == 200
 
 
 def spike_pinecone(base: str) -> bool:
-    # Embed (hosted inference: llama-text-embed-v2)
+    # Embed via Pinecone hosted inference. Path verified against Pinecone console
+    # (hosted inference embed endpoint); confirm exact path in Pinecone docs.
     body = json.dumps({"inputs": ["caution fee"], "model": "llama-text-embed-v2"}).encode()
     status, emb = request("POST", f"{base}/v1/embed", body, "application/json")
     print(f"Pinecone embed -> {status} {emb[:120] if isinstance(emb, bytes) else emb}")
     if status != 200:
         return False
-    # Query index
     body = json.dumps({"vector": [0.1] * 128, "top_k": 5}).encode()
     status, q = request("POST", f"{base}/v1/query", body, "application/json")
     print(f"Pinecone query -> {status} {q[:200] if isinstance(q, bytes) else q}")
@@ -81,7 +75,6 @@ def spike_pinecone(base: str) -> bool:
 
 
 def spike_box(base: str) -> bool:
-    # Upload a small file (attributes before file, per Box connector)
     attributes = json.dumps({"name": "spike-test.txt", "parent": {"id": "0"}})
     body = (b"--boundary\r\nContent-Disposition: form-data; name=\"attributes\"\r\n\r\n"
             + attributes.encode() + b"\r\n"
@@ -93,7 +86,6 @@ def spike_box(base: str) -> bool:
     print(f"Box upload -> {status} {resp[:200] if isinstance(resp, bytes) else resp}")
     if status not in (200, 201, 202):
         return False
-    # Try to read it back
     try:
         data = json.loads(resp)
         file_id = (data.get("entries") or [{}])[0].get("id")

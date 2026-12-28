@@ -1,6 +1,6 @@
-"""Spike: Sprites lifecycle through the custom connector, run INSIDE a Sprite.
+"""Spike: Sprites lifecycle through the custom connector, run INSIDE a Sprite (Sprites 1).
 
-Discovers the sprites-api gateway URL with `sprite-env connectors find sprites-api`.
+Discovers the sprites-api gateway URL with `curl https://api.sprites.dev/v1/gateway/list`.
 No Sprites key or token anywhere in this script or its environment.
 
 Usage (inside the mm-desk Sprite): python3 spike_sprites.py
@@ -21,20 +21,16 @@ import urllib.request
 
 
 def connector_gateway(provider: str) -> str:
+    """Sprites 1: list connected providers and return a gateway_base_url for <provider>."""
     result = subprocess.run(
-        ["sprite-env", "connectors", "find", provider],
+        ["curl", "-sS", "https://api.sprites.dev/v1/gateway/list"],
         capture_output=True, text=True, check=True,
     )
-    output = result.stdout.strip()
-    try:
-        data = json.loads(output)
-        if isinstance(data, dict):
-            for key in ("url", "gateway", "gateway_url", "endpoint"):
-                if key in data:
-                    return str(data[key])
-        return output
-    except json.JSONDecodeError:
-        return output
+    data = json.loads(result.stdout)
+    for conn in data.get("connections", []):
+        if conn.get("provider") == provider:
+            return conn["gateway_base_url"]
+    raise RuntimeError(f"No connected gateway for provider: {provider}")
 
 
 def request(method: str, url: str, body: bytes | None = None,
