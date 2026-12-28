@@ -1,0 +1,36 @@
+[project]
+name = "middleman"
+version = "0.1.0"
+description = "A computer that is born to hear two secrets, answer one question, and be destroyed."
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.9",
+    "mypy>=1.11",
+    "playwright>=1.50",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+lint.select = ["E", "F", "I", "N", "Q", "RUF100", "UP", "B", "C4", "PLC", "PD", "FURB"]
+lint.ignore = ["E501", "B008"]
+format.quote-style = "single"
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_return_any = true
+disallow_untyped_defs = true
+disallow_any_generics = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "unit",
+    "integration",
+    "e2e",
+]
