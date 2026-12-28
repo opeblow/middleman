@@ -1,63 +1,72 @@
-# Setup — The Middleman
+# Setup — The Middleman (Sprites only)
 
-Beginner-friendly numbered steps. Every step below is yours unless marked **[OPE]** (only Ope can do it). WorkOS, Box, Pinecone and Deepgram come first; the Fly account comes last because its $1 credit lasts 7 days. Do not create the Fly account until you are ready to run STEP 2 spikes.
+Beginner-friendly numbered steps. Every step below is yours unless marked **[OPE]** (only Ope can do it). WorkOS, Box, Pinecone and Deepgram come first; the Sprites account comes last because its $1 credit lasts 7 days. Do not create the Sprites account until you are ready to run STEP 2 spikes.
+
+Connector credentials (Sprites API tokens, Deepgram/Pinecone keys, Box OAuth) are entered **in the Fly dashboard only** — open your organization → Connectors → Add connection. They never appear in `.env`, in code, in Sprite env files, or in logs.
 
 ## 0. Clone and install
 
 1. `git clone` this repo, then `cd middleman`.
 2. `python -m venv .venv && .venv\Scripts\Activate.ps1` (Windows) or `source .venv/bin/activate`.
 3. `pip install -e ".[dev]"` — installs pytest, ruff, mypy and Playwright from `pyproject.toml`. Ask before installing anything else.
-4. Copy `.env.example` to `.env` and fill in names only where marked. Never paste real secrets into this file outside your local machine; never commit it.
+4. Copy `.env.example` to `.env` and fill in names only. Never paste real secrets into this file outside your local machine; never commit it.
+5. Install the Sprites CLI (Sprites 1) — official install page: https://docs.fly.io/sprites/sprites-1/cli/installation.md
+
+   **Windows (x86-64):**
+   ```powershell
+   Invoke-WebRequest -Uri "https://sprites-binaries.t3.storage.dev/client/v0.0.1-rc48/sprite-windows-amd64.zip" -OutFile "sprite-windows-amd64.zip"
+   Expand-Archive sprite-windows-amd64.zip -DestinationPath $env:USERPROFILE\bin
+   [Environment]::SetEnvironmentVariable("Path", $env:Path + ";$env:USERPROFILE\bin", "User")
+   sprite upgrade
+   sprite --help
+   ```
+   For ARM64 Windows, replace `amd64` with `arm64` in the URL above.
 
 ## 1. WorkOS (staging) — sign-in
 
 **[OPE]** Create a WorkOS staging app at https://dashboard.workos.com.
-- Create an AuthKit configuration. Set the redirect URI to `https://<your-fly-app>.fly.dev/auth/callback` (use `http://localhost:8080/auth/callback` locally).
-- Copy the **Client ID**. There is no client secret (PKCE).
-- Access policy: allow the `sprites.app` / Fly HTTPS redirect only. Deny `http://` except `localhost`.
+- Create an AuthKit configuration. No client secret (PKCE).
+- The redirect URI is the mm-desk Sprite URL plus `/auth/callback` (you learn the Sprite URL after creating it in step 6), plus `http://localhost:8765/auth/callback` for the spike.
+- Access policy: allow the mm-desk Sprite HTTPS URL and `http://localhost:8765` only. Deny all other `http://`.
 - Endpoint allow-list: `https://api.workos.com`, `https://<your-workos-domain>.workos.com`.
 
-Config values (put names in `.env.example`, real values in your private env):
+Config values (names in `.env.example`, real values in your private env):
 
 | Config | Where to find it |
 |---|---|
 | `WORKOS_CLIENT_ID` | WorkOS dashboard → AuthKit → Configuration → Client ID |
 | `WORKOS_AUTHKIT_URL` | WorkOS dashboard → AuthKit → Configuration → AuthKit URL |
 
-Verify: open `http://localhost:8080/auth/login`, sign in, return to the app with a session cookie.
+Verify: open `http://localhost:8765/auth/callback` flow via the spike (step 8), then the real mm-desk `/auth/login`.
 
-## 2. Box — receipt storage
+## 2. Box — receipt storage (OAuth connector, no JWT)
 
-**[OPE]** Create a Box developer app (Custom App, OAuth 2.0 with JWT or OAuth) at https://developer.box.com.
-- Create a folder for receipts. Note the folder ID.
-- Generate a public/private keypair if your app uses JWT; store the private key only in your private env / Fly secret.
-- Access policy: `file` write/upload and `file` read/download in the receipts folder only. No delete/share forwarding — the desk streams receipts itself.
-- Endpoint allow-list: `https://upload.box.com/api/2.0/files/content`, `https://api.box.com/api/2.0`.
+**[OPE]** In the Fly dashboard, open your organization → Connectors → Add connection → Box.
+- Choose the **OAuth** flow: you are sent through Box's consent screen in a new tab. Approve access; Sprites stores the resulting token encrypted.
+- **No JWT, no keypair, no custom app** unless the connector detail page requires one.
+- Create a Box folder for receipts. Note the folder ID.
+- Access policy (Connector detail page → Access Configuration): grant access to Sprites whose name starts with `mm-desk` (Name Prefix). Endpoint allow-list (set via the Connectors API, not yet editable from the dashboard): `https://upload.box.com/api/2.0/files/content` and `https://api.box.com/api/2.0`. Box does not forward deletion or sharing changes, so the desk streams receipts itself.
 
 Config values:
 
 | Config | Where to find it |
 |---|---|
-| `BOX_CLIENT_ID` | Box developer console → app → Configuration |
-| `BOX_CLIENT_SECRET` | Box developer console (keep secret) |
 | `BOX_RECEIPTS_FOLDER_ID` | Box: open the receipts folder, the ID is in the URL |
-| `BOX_PRIVATE_KEY` / `BOX_PRIVATE_KEY_PASSWORD` | generated keypair (JWT apps) |
 
 Verify: from a fake desk service, upload a 1-byte file to the folder and download it back.
 
 ## 3. Pinecone Starter — condition suggestions
 
-**[OPE]** Create a Pinecone Starter index at https://console.pinecone.io.
-- Free starter index. Model: `llama-text-embed-v2` (hosted inference).
-- Name the index `middleman-conditions`. Dimension matches the embedding model output.
-- Access policy: `query` and `upsert` only; no metadata filtering on user text. Never store user text — only fixed condition list embeddings.
-- Endpoint allow-list: your Pinecone index host (`*.svc.pinecone.io`).
+**[OPE]** In the Fly dashboard, open your organization → Connectors → Add connection → Pinecone.
+- **Bring your own key**: paste your Pinecone API key.
+- Name the index `middleman-conditions`. Model: `llama-text-embed-v2` (hosted inference).
+- Access policy: grant access to Sprites whose name starts with `mm-desk` (Name Prefix). Endpoint allow-list: your Pinecone index host (`*.svc.pinecone.io`). Never store user text — only fixed condition list embeddings.
 
 Config values:
 
 | Config | Where to find it |
 |---|---|
-| `PINECONE_API_KEY` | Pinecone console → API keys |
+| `PINECONE_API_KEY` | Pinecone console → API keys (entered in dashboard only) |
 | `PINECONE_INDEX_HOST` | Pinecone console → index → Endpoint |
 | `PINECONE_INDEX_NAME` | `middleman-conditions` |
 
@@ -65,50 +74,64 @@ Verify: run `python scripts/seed_pinecone.py` (against a fake adapter first), th
 
 ## 4. Deepgram — speech-to-text and TTS
 
-**[OPE]** Create a Deepgram project at https://dashboard.deepgram.com.
-- Create an API key with `listen` (STT) and `speak` (TTS) scopes.
-- Access policy: `POST /v1/listen` and `POST /v1/speak` only.
-- Endpoint allow-list: `https://api.deepgram.com/v1/listen`, `https://api.deepgram.com/v1/speak`.
+**[OPE]** In the Fly dashboard, open your organization → Connectors → Add connection → Deepgram.
+- **Bring your own key**: paste your Deepgram API key with `listen` and `speak` scopes.
+- Access policy: grant access to Sprites whose name starts with `mm-desk` (Name Prefix). Endpoint allow-list: `https://api.deepgram.com/v1/listen` and `https://api.deepgram.com/v1/speak`.
 
 Config values:
 
 | Config | Where to find it |
 |---|---|
-| `DEEPGRAM_API_KEY` | Deepgram dashboard → API keys |
+| `DEEPGRAM_API_KEY` | Deepgram dashboard → API keys (entered in dashboard only) |
 
 Verify: POST a short audio fixture to `/v1/listen` through your adapter fake and assert a transcript comes back.
 
-## 5. Fly.io — hosting — **[OPE] — create LAST**
+## 5. Sprites — hosting — **[OPE] — create LAST**
 
-Create the Fly account **just before STEP 2 spikes**, after the four accounts above. The $1 credit lasts 7 days.
+Create the Sprites account **just before STEP 2 spikes**, after WorkOS, Box, Pinecone and Deepgram. The $1 credit lasts 7 days. Never enable always-on.
 
-1. `fly auth signup` (no card → $1 credit, 7 days). Do this only when ready to build.
-2. `fly apps create middleman` → picks a `<name>.fly.dev` hostname. Record it; it becomes the WorkOS redirect base.
-3. Create the desk Sprite: `fly sprite create mm-desk ...` (or via the Sprites API from your laptop during spikes).
-4. Set Fly secrets: `fly secrets set WORKOS_CLIENT_ID=... DEEPGRAM_API_KEY=...` etc. Never put secrets in git or in Sprite env files except `ROOM_KEY` (per-room, random, generated at create time).
+1. `sprite login` — authenticate with Fly.io (official auth page: https://docs.fly.io/sprites/sprites-1/cli/authentication.md).
+2. `sprite create mm-desk` — creates the long-lived desk Sprite (official command reference: https://docs.fly.io/sprites/sprites-1/cli/commands.md).
+3. `sprite url update --auth public` — make the desk URL publicly accessible so browsers can reach it.
+4. `sprite info mm-desk` — record the desk URL; it becomes the WorkOS redirect base (`<desk-url>/auth/callback`).
 
 Config values:
 
 | Config | Where to find it |
 |---|---|
-| `FLY_APP_NAME` | `fly apps list` |
-| `FLY_API_TOKEN` | `fly tokens create deploy` |
-| `SPRITES_API_URL` | `https://api.sprites.dev` (read gateway URL inside a Sprite with `sprite-env connectors find sprites-api`) |
+| `SPRITES_API_URL` | `https://api.sprites.dev` (Sprites 1 gateway base) |
+| `DESK_URL` | `sprite info mm-desk` → sprite URL |
 
-Verify: `fly status` shows the desk Sprite healthy; `curl <desk-url>/health` returns `{"ok":true}`.
+Verify: `curl <desk-url>/health` returns `{"ok":true}` once the desk is deployed.
 
-## 6. Deploy
+## 6. Connectors — grant desk access and endpoint allow-lists
 
-1. `python scripts/tasks.py deploy` (builds the desk image and deploys to Fly).
-2. `curl https://<app>.fly.dev/` → landing page renders.
+For each connector created in steps 2–4, open its detail page in the Fly dashboard (organization → Connectors → click the connector):
+
+- **Access Configuration** — set **Name Prefix** to `mm-desk` so only the desk Sprite can use it. (Or use Sprite Labels / Allow all sparingly.)
+- **Endpoint allow-list** — not yet editable from the dashboard; set via the Connectors API (`GET /v1/oauth/connections`, `PUT /v1/oauth/connections/<id>`). See https://docs.fly.io/sprites/api/connectors/list-connectors.md.
+  - sprites-api: `/v1/sprites` and `/v1/sprites/*`
+  - deepgram: `/v1/listen` and `/v1/speak`
+  - pinecone: your index host paths (`/v1/embed`, `/v1/query`)
+  - box: `/upload/files/content` and `/files/*`
+
+Inside a Sprite, discover each gateway URL with `sprite-env connectors find <provider>` (Sprites 1 gateway base: `https://api.sprites.dev/v1/gateway/<provider>/<connection_id>/<path>`). No `Authorization` header — the gateway knows which Sprite is calling.
+
+## 7. Deploy
+
+1. Build the desk image and push it to the mm-desk Sprite (`sprite file push` to copy files, then start the `desk.server` service).
+2. `curl <desk-url>/` → landing page renders.
 3. Sign in with WorkOS; create a room; two browsers reach a verdict; the room URL returns 404.
 
 ## Common errors
 
 | Error | Fix |
 |---|---|
-| WorkOS `redirect_uri mismatch` | Add the exact `http://localhost:8080/auth/callback` and `https://<app>.fly.dev/auth/callback` URIs in the WorkOS dashboard. |
-| Box `401 unauthorized` | Check the private key and config ID; JWT apps need a valid key pair. |
+| WorkOS `redirect_uri mismatch` | Add the exact `<desk-url>/auth/callback` and `http://localhost:8765/auth/callback` URIs in the WorkOS dashboard. |
+| Box `401 unauthorized` | Re-run the Box OAuth consent flow in the dashboard; no JWT/keypair needed. |
 | Pinecone index not found | Create the index in the Starter tier first; confirm host and index name. |
-| Deepgram `401` | Confirm the API key has both `listen` and `speak` scopes. |
-| Fly credit exhausted | You created the account too early; destroy stray Sprites and ask before adding a card. |
+| Deepgram `401` | Confirm the API key has both `listen` and `speak` scopes, entered in the dashboard only. |
+| `403 forbidden — connection denies all sprites by default` | Grant the connector access to Sprites with name prefix `mm-desk` in the dashboard. |
+| `403 forbidden — endpoint not allowed` | Add the missing path to the connector's allowed endpoints via the Connectors API. |
+| `401 unauthorized` from the gateway | The call must originate from inside a running Sprite, not your laptop. |
+| Sprites credit exhausted | You created the account too early; destroy stray Sprites and ask before adding a card. |
