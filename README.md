@@ -7,15 +7,30 @@ The Middleman helps two people check whether their private limits overlap withou
 ## Contents
 
 - [What it does](#what-it-does)
+  - [Modes and outcomes](#modes-and-outcomes)
+  - [What it does not do](#what-it-does-not-do)
 - [Current status](#current-status)
-- [Screenshots and demo](#screenshots-and-demo)
+  - [Verification labels](#verification-labels)
+  - [Screenshots and demo](#screenshots-and-demo)
 - [How it works](#how-it-works)
+  - [Components and trust boundaries](#components-and-trust-boundaries)
+  - [Room workflow](#room-workflow)
+  - [Room state and deletion](#room-state-and-deletion)
 - [Sponsor services](#sponsor-services)
 - [Run locally](#run-locally)
+  - [Requirements](#requirements)
+  - [Start the local app](#start-the-local-app)
+  - [Try a two-person flow](#try-a-two-person-flow)
 - [Tests and checks](#tests-and-checks)
+  - [What the tests cover](#what-the-tests-cover)
+  - [Run browser tests](#run-browser-tests)
 - [Configuration](#configuration)
+  - [Desk settings](#desk-settings)
+  - [Room settings](#room-settings)
 - [Deploy and cleanup](#deploy-and-cleanup)
 - [Privacy and security](#privacy-and-security)
+  - [Data handled by each component](#data-handled-by-each-component)
+  - [Security controls and limits](#security-controls-and-limits)
 - [Limitations and roadmap](#limitations-and-roadmap)
 - [Project documentation](#project-documentation)
 - [License](#license)
@@ -26,9 +41,31 @@ For rent, price, and salary, one person enters the most they will pay and the ot
 
 The intended flow is: create a room, share a one-use invitation, each person enters and confirms their own private response, receive the result, and remove the temporary room. The local fake mode exercises this flow without contacting cloud providers.
 
+### Modes and outcomes
+
+| Mode | First response | Second response | Result |
+|---|---|---|---|
+| Rent | Tenant's maximum | Landlord's minimum | `overlap` or `no_overlap` |
+| Price | Buyer's maximum | Seller's minimum | `overlap` or `no_overlap` |
+| Salary | Employer's maximum | Candidate's minimum | `overlap` or `no_overlap` |
+| Mistletoe | Yes or no | Yes or no | `mutual` only when both answer yes; otherwise `not_this_time` |
+
+In money modes, conditions can prevent an otherwise overlapping pair from receiving `overlap`. Each participant selects a need/refuse stance for conditions. The room returns only the outcome and does not explain which condition caused a no-overlap result.
+
+### What it does not do
+
+The prototype has no chat, counter-offers, payment processing, or more-than-two-party negotiation. It does not use an LLM to make decisions. Local fake sign-in is a development helper, not real account authentication.
+
 ## Current status
 
 Status below distinguishes local evidence from live service evidence. Passing fake-adapter tests does not verify a provider contract or a deployed service.
+
+### Verification labels
+
+- **Tested locally** means application behavior was exercised by automated tests in this checkout.
+- **Tested with fakes** means the service boundary was exercised using a repository fake adapter. It does not prove the real service accepts the same request or response.
+- **Live unverified** means no real provider request or live Sprite lifecycle was completed as part of this work.
+- **Not operational** means a real implementation for that path is still missing.
 
 | Area | Status | Evidence / limitation |
 |---|---|---|
@@ -64,6 +101,28 @@ flowchart LR
 
 The intended trust boundary keeps amounts, answers, and selected conditions in the room. The desk code stores room metadata and the reported outcome. The room persists sealed responses in its own `state.json` while it is active. A disposable Sprite limits retention, but it does not prevent its infrastructure operator from accessing data before deletion. The detailed design and current implementation gaps are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [SECURITY.md](SECURITY.md).
 
+### Components and trust boundaries
+
+- **Browser:** collects one participant's response. Amounts and answers are sent to the room endpoint, not to the desk's room-creation endpoint.
+- **Desk:** serves the web UI, handles sessions and invitations, tracks room lifecycle metadata in SQLite, verifies the signed verdict callback, and serves status and receipts to room participants.
+- **Room:** accepts participant tickets, parses typed text or audio transcripts, records each sealed response, and calculates the outcome with deterministic domain rules.
+- **Provider adapters:** isolate requests to Sprites, WorkOS, Deepgram, Pinecone, and Box. A fake adapter can validate local application handling; it cannot validate a provider's current API contract.
+
+The desk and room are separate processes in the intended deployment. The local runner connects fake room services to the desk within the local test setup. The real Sprites deployment path has not been completed or verified.
+
+### Room workflow
+
+1. A signed-in person asks the desk to create a room with a mode and role.
+2. The desk reserves a room slot in SQLite, generates a room key and invitation token, then asks its Sprites adapter to create and start a room.
+3. The creator shares the invitation with a different account. The joiner receives a ticket for the other role.
+4. Each browser submits a private response directly to the room. The person checks the parsed amount or chooses a Mistletoe answer before sealing.
+5. After both seals, the room returns a seal response to the browser, then reports the signed outcome to the desk.
+6. The desk attempts room deletion and checks whether the Sprite is absent. Fakes cover this flow; live deletion has not been confirmed.
+
+### Room state and deletion
+
+The desk reserves at most two active room rows. A creator with an active room cannot create another. The invitation join path still needs stronger atomic concurrency handling. An active room is currently given a 30-minute expiry. Destruction failures and interrupted workflows still need durable reconciliation and retry work; the project does not claim exactly-once network delivery.
+
 ## Sponsor services
 
 | Service | Intended use | Current evidence |
@@ -74,9 +133,17 @@ The intended trust boundary keeps amounts, answers, and selected conditions in t
 | Pinecone Starter | Suggest fixed-list conditions from spoken or typed text. | Real adapter is intentionally unverified and currently raises an error; local fake suggestions are tested. |
 | Box | Store and retrieve a receipt containing room metadata and outcome, not private limits. | Adapter exists; upload/read contract is unverified live. |
 
+Real-mode providers are reached through configured connector gateway URLs. Connector access policies and actual data handling must be verified in the deployment account before a live launch.
+
 ## Run locally
 
-Requires Python 3.11 or newer. The default `MM_MODE=fake` uses local fake adapters and does not make cloud calls.
+### Requirements
+
+Use Python 3.11 or newer. Runtime application code uses the Python standard library. The optional development extra installs pytest, Ruff, mypy, and Playwright. A fresh environment may need a separate Playwright browser install.
+
+### Start the local app
+
+The default `MM_MODE=fake` uses local fake adapters and does not make cloud calls.
 
 ```powershell
 python -m venv .venv
@@ -86,6 +153,15 @@ python scripts/tasks.py run
 ```
 
 The local desk is served at `http://127.0.0.1:8765`; the fake room service uses `http://127.0.0.1:8766`. The local sign-in page is a test helper, not WorkOS authentication. No credentials are needed for fake mode.
+
+### Try a two-person flow
+
+1. Open the desk URL and choose **Start a secret**.
+2. Sign in using the clearly marked local fake-login helper.
+3. Choose a mode and role, then create a room.
+4. Copy the invitation URL and open it in a second browser context. Sign in as a different test user.
+5. Each participant opens their room page and submits a response. For money modes, use a typed amount or the audio control; for Mistletoe, choose Yes or No.
+6. Check each browser's verdict or the room status. This local flow uses fake provider adapters and is not a live-service demonstration.
 
 ## Tests and checks
 
@@ -97,11 +173,29 @@ python scripts/tasks.py lint
 python -m mypy src
 ```
 
-Browser tests are available through `python scripts/tasks.py e2e` when Playwright and its browser are installed. Test outcomes depend on the local environment; this README intentionally contains no fixed test count or claim that a command has passed on every platform. Fake adapters verify application behavior against fakes only.
+Browser tests are available through `python scripts/tasks.py e2e` when Playwright and its browser are installed. Test outcomes depend on the local environment; this README intentionally contains no fixed test count or claim that a command has passed on every platform.
+
+### What the tests cover
+
+- Domain matching and spoken amount parsing, including number words and ambiguous input.
+- Typed requests do not call the Deepgram transcription method.
+- Local room creation, invitation joining, sealing, outcome reporting, and secrecy assertions against the desk database and responses.
+- The 2 MiB audio request cap and per-role hear/typed request caps.
+- All four Mistletoe Yes/No combinations in unit, integration, and browser tests.
+- Room capacity reservation under concurrent local creation attempts.
+- Cancellation requires the creator's signed-in session and a valid CSRF token.
+
+These tests do not prove provider compatibility, cloud access policy, or Sprite deletion on a live account.
+
+### Run browser tests
+
+After installing Playwright and its browser, run `python scripts/tasks.py e2e`. The e2e tests use local fake adapters and open isolated browser contexts; they do not connect to the live providers.
 
 ## Configuration
 
 The application reads these names in `src/middleman/config.py`:
+
+### Desk settings
 
 | Variable | Purpose |
 |---|---|
@@ -117,7 +211,9 @@ The application reads these names in `src/middleman/config.py`:
 | `WORKOS_CLIENT_ID` | WorkOS client ID. |
 | `WORKOS_AUTHKIT_URL` | WorkOS AuthKit base URL. |
 
-Room runtime settings (`ROOM_ID`, `ROOM_KEY`, `MODE`, `DESK_URL`, and provider gateway URLs) are supplied to each room by the desk. Do not commit actual secrets. Real mode is not a supported production deployment while provider contracts remain unverified.
+### Room settings
+
+`ROOM_ID`, `ROOM_KEY`, `MODE`, `DESK_URL`, `DEEPGRAM_GATEWAY`, and `PINECONE_GATEWAY` are supplied to each room by the desk when it starts the service. `ROOM_KEY` is a per-room signing key. Do not commit actual secrets. Real mode is not a supported production deployment while provider contracts remain unverified.
 
 ## Deploy and cleanup
 
@@ -127,6 +223,8 @@ No live cloud resource was created as part of this repository verification. Do n
 
 ## Privacy and security
 
+### Data handled by each component
+
 - The design sends private responses from browser to room; the desk should receive only the outcome. Local secrecy tests cover desk database and responses, but this is not a guarantee about every live provider or infrastructure operator.
 - Room state and signing material exist on the room/desk during the workflow. A Sprite operator may be able to inspect room data before deletion.
 - Audio is sent to Deepgram in real mode. Provider retention and processing are governed by that provider's terms and settings.
@@ -135,6 +233,10 @@ No live cloud resource was created as part of this repository verification. Do n
 - The code has security controls such as signed tickets, CSRF checks, bounded audio, and session cookies, but a full independent security review has not been completed.
 
 See [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md). This project does not claim legal compliance, end-to-end secrecy from infrastructure operators, or production readiness.
+
+### Security controls and limits
+
+The code uses signed session cookies, CSRF checks on desk writes, room-scoped tickets, and signed room-to-desk verdict callbacks. Audio is limited by the room request handler. These controls reduce specific risks but do not protect against a compromised host, a malicious infrastructure operator, unverified provider behavior, or every denial-of-service attack. The threat model in [SECURITY.md](SECURITY.md) lists known gaps.
 
 ## Limitations and roadmap
 
