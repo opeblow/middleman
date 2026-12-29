@@ -18,6 +18,7 @@ line-length = 100
 target-version = "py311"
 lint.select = ["E", "F", "I", "N", "Q", "RUF100", "UP", "B", "C4", "PLC", "PD", "FURB"]
 lint.ignore = ["E501", "B008"]
+lint.flake8-quotes.inline-quotes = "single"
 format.quote-style = "single"
 
 [tool.mypy]
@@ -29,6 +30,7 @@ disallow_any_generics = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["src"]
 markers = [
     "unit",
     "integration",
