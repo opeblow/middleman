@@ -1,0 +1,87 @@
+from __future__ import annotations
+
+import json
+import os
+import time
+import urllib.request
+from collections.abc import Callable
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+from middleman.adapters.deepgram import DeepgramAdapter
+from middleman.adapters.pinecone import PineconeAdapter
+
+from .routes import make_handler
+from .services import RoomConfig, RoomService
+from .state import StateStore
+
+
+def http_verdict_sender(desk_url: str, room_key: bytes) -> Callable[[bytes, str], None]:
+    def send(body: bytes, signature: str) -> None:
+        url = f'{desk_url.rstrip("/")}/api/verdict'
+        for attempt in range(3):
+            try:
+                req = urllib.request.Request(
+                    url,
+                    data=body,
+                    method='POST',
+                    headers={'Content-Type': 'application/json', 'X-Signature': signature},
+                )
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    resp.read()
+                    return
+            except Exception:
+                if attempt == 2:
+                    raise
+                time.sleep(0.2 * (attempt + 1))
+
+    return send
+
+
+def build_service(
+    config: RoomConfig,
+    deepgram: DeepgramAdapter,
+    pinecone: PineconeAdapter,
+    send_verdict: Callable[[bytes, str], None],
+    state_path: str = 'state.json',
+) -> RoomService:
+    return RoomService(config, StateStore(state_path), deepgram, pinecone, send_verdict)
+
+
+def load_config() -> RoomConfig:
+    config_file = Path(__file__).with_name('room_config.json')
+    data: dict[str, str] = {}
+    if config_file.exists():
+        loaded = json.loads(config_file.read_text(encoding='utf-8'))
+        if isinstance(loaded, dict):
+            data = {str(k): str(v) for k, v in loaded.items()}
+    room_id = data.get('room_id') or os.environ.get('ROOM_ID', '')
+    key_hex = data.get('room_key') or os.environ.get('ROOM_KEY', '')
+    mode = data.get('mode') or os.environ.get('MODE', 'rent')
+    a_role = data.get('a_role') or os.environ.get('A_ROLE', '')
+    if not room_id or not key_hex or not a_role:
+        raise RuntimeError('room config missing room_id, room_key or a_role')
+    return RoomConfig(
+        room_id=room_id,
+        room_key=bytes.fromhex(key_hex),
+        mode=mode,  # type: ignore[arg-type]
+        a_role=a_role,
+    )
+
+
+def main() -> None:
+    config = load_config()
+    desk_url = os.environ.get('DESK_URL', 'http://localhost:8765')
+    service = build_service(
+        config,
+        DeepgramAdapter(os.environ.get('DEEPGRAM_GATEWAY', '')),
+        PineconeAdapter(os.environ.get('PINECONE_GATEWAY', '')),
+        http_verdict_sender(desk_url, config.room_key),
+        os.environ.get('STATE_PATH', str(Path(__file__).with_name('state.json'))),
+    )
+    handler = make_handler(lambda _name: service, lambda _name: True)
+    ThreadingHTTPServer(('0.0.0.0', int(os.environ.get('PORT', '8080'))), handler).serve_forever()
+
+
+if __name__ == '__main__':
+    main()
