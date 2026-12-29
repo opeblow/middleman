@@ -1,2 +1,5 @@
-// Placeholder. Screen-specific behaviour is added in M2–M7.
-// No behaviour is hardcoded; verdicts come from domain rules only.
+﻿for (const el of document.querySelectorAll('.pill')) {
+  if (el.textContent.trim() === 'Start a secret') {
+    el.addEventListener('click', () => { window.location.href = '/create'; });
+  }
+}
