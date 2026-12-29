@@ -4,16 +4,17 @@ Checkboxes with an acceptance test for each. Update as work progresses.
 
 ## STEP 1 — project files
 
-- [ ] PRD.md moved to docs/PRD.md and updated with corrections
+- [x] PRD.md moved to docs/PRD.md and updated with corrections
   - Acceptance: docs/PRD.md exists; root PRD.md gone; section 6.1 references docs/decisions/0001-*.md
-- [ ] docs/decisions/0001-layout-and-lifecycle-corrections.md recorded
+- [x] docs/decisions/0001-layout-and-lifecycle-corrections.md recorded
   - Acceptance: four corrections (room delete via desk; /api/hear ticket + 5 calls + 2 MB; Fly account timing; ROOM_KEY handling) present
-- [ ] docs/SETUP.md written
+- [x] docs/SETUP.md written (Sprites 1; no fly apps/secrets/fly.dev; spikes use api.sprites.dev gateway)
   - Acceptance: numbered steps for Fly, WorkOS, Box, Pinecone, Deepgram; each connector has access policy + endpoint allow-list; Fly account last; [OPE] marks; common errors table
-- [ ] docs/ARCHITECTURE.md written
+- [x] docs/ARCHITECTURE.md written
   - Acceptance: Mermaid sequence diagrams for create, seal, verdict, destroy; state machine; data model; trust boundaries
 - [ ] docs/SECURITY.md written
   - Acceptance: threat model, controls, honest limits per PRD section 9
+    - NOTE: file does not exist yet; next docs task.
 - [ ] README.md, .env.example, .gitignore, LICENSE (MIT), AGENTS.md written
 - [ ] pyproject.toml written (pytest, ruff, mypy, Playwright as dev deps; stdlib runtime)
 - [ ] .github/workflows/ci.yml written (lint, type check, unit + integration tests)
