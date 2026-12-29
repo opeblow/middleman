@@ -197,6 +197,46 @@ def test_join_signed_out_redirects_and_lands_back_in_room(local_app: LocalApp) -
 
 
 @pytest.mark.integration
+def test_logout_clears_cookie_and_requires_csrf(local_app: LocalApp) -> None:
+    app = local_app
+    alice = sign_in(app, 'alice')
+
+    # CSRF in the form body (not header or query) is required.
+    bad = urllib.parse.urlencode({'csrf': 'wrong'}).encode()
+    status, hdrs, _ = call(
+        app,
+        'POST',
+        f'{app.desk_url}/auth/logout',
+        bad,
+        {'Content-Type': 'application/x-www-form-urlencoded', 'Cookie': alice['Cookie']},
+    )
+    assert status == 403
+    assert 'Max-Age=0' not in str(hdrs.get('Set-Cookie', ''))
+
+    # Valid CSRF in the body clears the session cookie and redirects home.
+    good = urllib.parse.urlencode({'csrf': alice['X-CSRF-Token']}).encode()
+    status, hdrs, _ = call(
+        app,
+        'POST',
+        f'{app.desk_url}/auth/logout',
+        good,
+        {'Content-Type': 'application/x-www-form-urlencoded', 'Cookie': alice['Cookie']},
+    )
+    assert status == 302
+    assert str(hdrs['Location']) == '/'
+    set_cookie = str(hdrs.get('Set-Cookie', ''))
+    assert 'mm_session=' in set_cookie
+    assert 'Max-Age=0' in set_cookie
+    assert 'HttpOnly' in set_cookie and 'SameSite=Lax' in set_cookie
+
+    # After logout the browser cookie is cleared (Max-Age=0), so a fresh request
+    # carrying the now-empty session cookie is signed out and lands on login.
+    status, hdrs, _ = call(app, 'GET', f'{app.desk_url}/create', headers={'Cookie': 'mm_session='})
+    assert status == 302
+    assert '/auth/login' in str(hdrs['Location'])
+
+
+@pytest.mark.integration
 def test_security_boundaries(local_app: LocalApp) -> None:
     app = local_app
     alice = sign_in(app, 'alice')
