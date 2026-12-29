@@ -142,7 +142,9 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
                         length = int(self.headers.get('Content-Length', '0') or '0')
                         fields = parse_qs(self.rfile.read(length).decode('utf-8')) if length else {}
                         self._check_form_csrf(user, fields)
-                    redirect(self, '/', {'Set-Cookie': clear_cookie_header(secure=config.secure_cookies)})
+                    redirect(
+                        self, '/', {'Set-Cookie': clear_cookie_header(secure=config.secure_cookies)}
+                    )
                     return
                 if method == 'GET' and path == '/create':
                     self._create_page()
