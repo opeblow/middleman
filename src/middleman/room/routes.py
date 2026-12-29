@@ -73,7 +73,30 @@ document.getElementById('hear').onclick = async () => {
   else setMsg('Heard: '+data.transcript+' - please type the amount');
   renderConditions(data.conditions||[]);
 };
-document.getElementById('speak').onclick = () => setMsg('Microphone capture requires HTTPS; you can type your limit instead.');
+document.getElementById('speak').onclick = async () => {
+  if (!navigator.mediaDevices || !window.MediaRecorder) { setMsg('Microphone not available; type your limit instead.'); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    const rec = new MediaRecorder(stream);
+    const chunks = [];
+    rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    rec.start();
+    setMsg('Listening... click Seal when done speaking.');
+    setTimeout(() => { rec.stop(); }, 4000);
+    rec.onstop = async () => {
+      stream.getTracks().forEach(t => t.stop());
+      const blob = new Blob(chunks, {type: rec.mimeType || 'audio/webm'});
+      const buf = await blob.arrayBuffer();
+      const b64 = btoa(String.fromCharCode(...new Uint8Array(buf)));
+      const resp = await fetch(API_BASE + 'api/hear', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ticket, audio: b64})});
+      const data = await resp.json();
+      if (!resp.ok) { setMsg(data.message||'Could not hear that'); return; }
+      setMsg('Heard: '+data.transcript);
+      if (data.amount) document.getElementById('amount').value = data.amount;
+      renderConditions(data.conditions||[]);
+    };
+  } catch (e) { setMsg('Microphone blocked; type your limit instead.'); }
+};
 document.getElementById('seal').onclick = async () => {
   const amountVal = document.getElementById('amount').value;
   const conditions = [...document.querySelectorAll('#conditions .cond')].filter(w=>w.querySelector('input').checked)
