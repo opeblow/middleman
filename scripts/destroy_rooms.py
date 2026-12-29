@@ -9,9 +9,9 @@ import sys
 
 
 def main() -> int:
-    print("destroy_rooms.py: not yet implemented (M4).")
+    print('destroy_rooms.py: not yet implemented (M4).')
     return 0
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     sys.exit(main())
