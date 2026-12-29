@@ -101,15 +101,23 @@ Python 3 standard library only (`ThreadingHTTPServer`, `sqlite3`, `urllib`, `hma
 
 The folder layout replaces this section entirely; see the project structure note and docs/decisions/0001-layout-and-lifecycle-corrections.md. Stack in brief:
 
-- `src/middleman/domain/` — pure logic (amounts, rules, conditions, state machine), imports nothing from adapters, desk or room.
-- `src/middleman/security/` — tickets, signatures, sessions, CSRF.
-- `src/middleman/adapters/` — one file per external service: gateway, sprites, box, deepgram, pinecone, workos.
-- `src/middleman/desk/` — server, routes, services, repository (SQLite); long-lived `mm-desk` Sprite.
-- `src/middleman/room/` — server, routes, services, state store; disposable `mm-room-<id>` Sprite.
-- `src/middleman/web/` — templates, CSS, JS, assets, fonts.
-- `scripts/tasks.py` — run/test/lint/deploy (no Makefile).
+```text
+middleman/
+├── src/middleman/
+│   ├── domain/          pure logic (amounts, rules, conditions, state machine); imports nothing else
+│   ├── security/        tickets, signatures, sessions, CSRF
+│   ├── adapters/        one file per external service: sprites, box, deepgram, pinecone, workos
+│   ├── desk/            server, routes, services, repository (SQLite); long-lived mm-desk Sprite
+│   ├── room/            server, routes, services, state store; disposable mm-room-<id> Sprite
+│   └── web/             templates, CSS, JS, assets, fonts
+├── scripts/
+│   └── tasks.py         run / test / lint / deploy (no Makefile)
+├── tests/               unit/, integration/, e2e/, fakes/
+├── docs/                PRD.md, SETUP.md, ARCHITECTURE.md, TASKS.md, DEMO.md, SUBMISSION.md, decisions/
+└── design-kit/          read-only reference
+```
 
-`desk/tts.py` runs on the desk, so grant the Deepgram connector to both `mm-desk` and `mm-room-`.
+The desk's Deepgram TTS route (`/api/rooms/{id}/speech`) runs in `src/middleman/desk/routes.py`, so grant the Deepgram connector to both `mm-desk` and `mm-room-`.
 
 ### 6.2 Connectors
 
