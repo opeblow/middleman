@@ -380,12 +380,14 @@ The design constraint "the witness must die with the secret" dictates every choi
 **Adapter:** `src/middleman/adapters/sprites.py` · **Connector:** `sprites-api` (custom API, base `https://api.sprites.dev`, desk only).
 
 ```text
-POST /v1/sprites                     {"name":"mm-room-<8hex>","url_settings":{"auth":"public"}} → 201 {url}
-PUT /v1/sprites/{name}/fs/write      raw bytes, application/octet-stream, once per room file
-PUT /v1/sprites/{name}/services/room {"cmd":"python3","args":["-m","room.server"],"env":{...},"http_port":8080}
-GET  <url>/health                    poll ≤60 s for {ok:true}
-DELETE /v1/sprites/{name}            → 204
-GET  /v1/sprites/{name}              → 404  (the only proof of "destroyed")
+https://api.sprites.dev/                  # sprites-api connector, desk only
+├── POST   /v1/sprites                    # {"name":"mm-room-<8hex>","url_settings":{"auth":"public"}} → 201 {url}
+├── PUT    /v1/sprites/{name}/fs/write    # raw bytes, application/octet-stream, once per room file
+├── PUT    /v1/sprites/{name}/services/room
+│                                         # {"cmd":"python3","args":["-m","room.server"],"env":{...},"http_port":8080}
+├── GET    <url>/health                   # poll ≤60 s for {ok:true}
+├── DELETE /v1/sprites/{name}             # → 204
+└── GET    /v1/sprites/{name}             # → 404  (the only proof of "destroyed")
 ```
 
 Name prefix is enforced: the adapter refuses any name not starting `mm-room-`. The desk never puts a Sprites token on a Sprite; room files never include desk code or Box/Sprites access. Central to the product: Sprites are what make "destroy the witness" an actual API call rather than a metaphor.
