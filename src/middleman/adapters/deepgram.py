@@ -35,9 +35,9 @@ class DeepgramAdapter:
     def speak(self, text: str) -> bytes:
         base = self._require()
         status, body = _request(
-            f'{base}/v1/speak',
+            f'{base}/v1/speak?model=aura-asteria-en',
             'POST',
-            body=_json_body({'model': 'aura-asteria-en', 'text': text}),
+            body=_json_body({'text': text}),
             content_type='application/json',
         )
         if status != 200:

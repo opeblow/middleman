@@ -60,30 +60,55 @@ class Repository:
 
     def insert(self, row: RoomRow) -> None:
         with self._lock, self._connect() as conn:
-            conn.execute(
-                """
-                INSERT INTO rooms (id, sprite_name, sprite_url, mode, a_role, a_user, b_user,
-                    invite_hash, room_key, status, outcome, box_file_id, created_at, expires_at, destroyed_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    row.id,
-                    row.sprite_name,
-                    row.sprite_url,
-                    row.mode,
-                    row.a_role,
-                    row.a_user,
-                    row.b_user,
-                    row.invite_hash,
-                    row.room_key,
-                    row.status,
-                    row.outcome,
-                    row.box_file_id,
-                    row.created_at,
-                    row.expires_at,
-                    row.destroyed_at,
-                ),
-            )
+            self._insert(conn, row)
+
+    def reserve_room(self, row: RoomRow) -> str | None:
+        """Atomically reserve one of two room slots and prevent duplicate active users."""
+        placeholders = ','.join('?' for _ in ACTIVE_STATUSES)
+        with self._lock, self._connect() as conn:
+            conn.execute('BEGIN IMMEDIATE')
+            active_user = conn.execute(
+                f'SELECT 1 FROM rooms WHERE status IN ({placeholders}) '
+                'AND (a_user = ? OR b_user = ?) LIMIT 1',
+                (*ACTIVE_STATUSES, row.a_user, row.a_user),
+            ).fetchone()
+            if active_user is not None:
+                return 'active_user'
+            count = conn.execute(
+                f'SELECT COUNT(*) AS n FROM rooms WHERE status IN ({placeholders})',
+                ACTIVE_STATUSES,
+            ).fetchone()
+            if count is not None and int(count['n']) >= 2:
+                return 'capacity'
+            self._insert(conn, row)
+            return None
+
+    @staticmethod
+    def _insert(conn: sqlite3.Connection, row: RoomRow) -> None:
+        conn.execute(
+            """
+            INSERT INTO rooms (id, sprite_name, sprite_url, mode, a_role, a_user, b_user,
+                invite_hash, room_key, status, outcome, box_file_id, created_at, expires_at, destroyed_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                row.id,
+                row.sprite_name,
+                row.sprite_url,
+                row.mode,
+                row.a_role,
+                row.a_user,
+                row.b_user,
+                row.invite_hash,
+                row.room_key,
+                row.status,
+                row.outcome,
+                row.box_file_id,
+                row.created_at,
+                row.expires_at,
+                row.destroyed_at,
+            ),
+        )
 
     def get(self, room_id: str) -> RoomRow | None:
         with self._lock, self._connect() as conn:

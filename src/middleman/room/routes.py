@@ -269,6 +269,8 @@ def make_handler(
                 data.get('conditions'),
             )
             send_json(self, 200, result)
+            self.wfile.flush()
+            service.report_if_ready()
 
         def do_GET(self) -> None:
             self._dispatch('GET')

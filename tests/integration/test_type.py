@@ -86,6 +86,37 @@ def test_typed_pinecone_failure_returns_full_condition_list(
     assert len(data['conditions']) == 20
 
 
+def test_audio_pinecone_failure_keeps_transcript_and_amount(
+    local_app: LocalApp,
+) -> None:
+    app = local_app
+    alice = sign_in(app, 'alice')
+    status, _, body = call(
+        app,
+        'POST',
+        f'{app.desk_url}/api/rooms',
+        json.dumps({'mode': 'rent', 'role': 'tenant'}).encode(),
+        {**alice, 'Content-Type': 'application/json'},
+    )
+    assert status == 201, body
+    created = json.loads(body)
+    ticket = _ticket(app, alice, created['id'])
+    app.bundle.pinecone.fail = True
+
+    status, _, response = call(
+        app,
+        'POST',
+        f'{created["sprite_url"]}api/hear',
+        b'eight hundred and fifty thousand naira, no more',
+        {'Content-Type': 'audio/webm', 'X-Ticket': ticket},
+    )
+    assert status == 200, response
+    result = json.loads(response)
+    assert result['transcript'] == 'eight hundred and fifty thousand naira, no more'
+    assert result['amount'] == 850000
+    assert len(result['conditions']) == 20
+
+
 def test_typed_count_limit(local_app: LocalApp) -> None:
     app = local_app
     alice = sign_in(app, 'alice')

@@ -104,7 +104,21 @@ def _words_to_number(text: str) -> int | None:
             # ignore filler words around number phrases; if mixed badly, bail
             if seen:
                 # allow common trailing currency/commentary words
-                if t in {'naira', 'ngn', 'no', 'more', 'only', 'year', 'month', 'annum', 'per', 'maximum', 'minimum', 'cap', 'limit'}:
+                if t in {
+                    'naira',
+                    'ngn',
+                    'no',
+                    'more',
+                    'only',
+                    'year',
+                    'month',
+                    'annum',
+                    'per',
+                    'maximum',
+                    'minimum',
+                    'cap',
+                    'limit',
+                }:
                     continue
                 return None
             continue

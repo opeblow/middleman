@@ -14,7 +14,7 @@ from middleman.security.tickets import make_ticket
 from .bundle import room_files
 from .repository import Repository, RoomRow
 
-EXPIRY_SECONDS = 24 * 3600
+EXPIRY_SECONDS = 30 * 60
 VALID_OUTCOMES = frozenset({'overlap', 'no_overlap', 'mutual', 'not_this_time'})
 
 
@@ -62,8 +62,6 @@ class DeskService:
         if role not in spec.roles:
             raise ServiceError(400, 'Unknown role')
         b_role = spec.roles[1] if role == spec.roles[0] else spec.roles[0]
-        if self.repo.active_count() >= 2:
-            raise ServiceError(429, 'Both rooms are busy. Try again soon.')
 
         now = int(time.time())
         room_id = secrets.token_hex(8)
@@ -87,7 +85,11 @@ class DeskService:
             expires_at=now + EXPIRY_SECONDS,
             destroyed_at=None,
         )
-        self.repo.insert(row)
+        reservation = self.repo.reserve_room(row)
+        if reservation == 'active_user':
+            raise ServiceError(409, 'You already have an active room. Cancel it first.')
+        if reservation == 'capacity':
+            raise ServiceError(429, 'Both rooms are busy. Try again soon.')
         try:
             url = self.adapters.sprites.create_room(sprite_name)
             self._write_room_files(sprite_name, room_id, room_key.hex(), mode, role, b_role)
@@ -268,3 +270,11 @@ class DeskService:
             stale_create = row.status == 'creating' and now > row.created_at + 600
             if expired or stale_create or row.status in ('destroy_failed', 'deciding'):
                 self.destroy_room(row.id)
+
+    def cancel_room(self, room_id: str, user: str) -> None:
+        row = self.repo.get(room_id)
+        if row is None or row.destroyed_at is not None:
+            raise ServiceError(404, 'Room not found')
+        if row.a_user != user:
+            raise ServiceError(403, 'Only the creator can cancel')
+        self.destroy_room(room_id)

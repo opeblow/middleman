@@ -39,14 +39,15 @@ class WorkOSAdapter:
                 'state': state,
                 'code_challenge': code_challenge,
                 'code_challenge_method': 'S256',
+                'provider': 'authkit',
             }
         )
-        return f'{base}/oauth/authorize?{params}'
+        return f'{base}/user_management/authorize?{params}'
 
     def exchange_code(self, code: str, code_verifier: str, redirect_uri: str) -> str:
         base = self._require()
         status, body = _request(
-            f'{base}/oauth/token',
+            f'{base}/user_management/authenticate',
             'POST',
             body=_json_body(
                 {
@@ -60,7 +61,7 @@ class WorkOSAdapter:
             content_type='application/json',
         )
         if status != 200:
-            raise UnverifiedAdapterError(f'WorkOS code exchange returned {status}')
+            raise UnverifiedAdapterError(f'WorkOS authenticate returned {status}')
         try:
             data = json.loads(body)
             user = data['user']

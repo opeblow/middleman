@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -55,6 +56,8 @@ class RoomService:
         self.deepgram = deepgram
         self.pinecone = pinecone
         self.send_verdict = send_verdict
+        self._lock = threading.Lock()
+        self._report_started = False
 
     def _ticket(self, token: str) -> Ticket:
         try:
@@ -85,19 +88,23 @@ class RoomService:
 
     def hear(self, token: str, audio: bytes, content_type: str | None = None) -> dict[str, object]:
         ticket = self._ticket(token)
-        state = self.store.load()
-        side, _ = self._side(state, ticket)
-        if state.hear_calls.get(side, 0) >= MAX_HEAR_CALLS:
-            raise RoomError(429, 'Too many hear requests')
+        with self._lock:
+            state = self.store.load()
+            side, _ = self._side(state, ticket)
+            if state.hear_calls.get(side, 0) >= MAX_HEAR_CALLS:
+                raise RoomError(429, 'Too many hear requests')
+            state.hear_calls[side] = state.hear_calls.get(side, 0) + 1
+            self.store.save(state)
         transcript = self.deepgram.listen(audio, content_type)
-        matches = self.pinecone.suggest(self.config.mode, transcript)
-        conditions = suggest_conditions(self.config.mode, matches)
+        try:
+            matches = self.pinecone.suggest(self.config.mode, transcript)
+            conditions = suggest_conditions(self.config.mode, matches)
+        except Exception:
+            conditions = [c.id for c in conditions_for(self.config.mode)]
         try:
             amount: int | None = parse_amount(transcript)
         except AmountError:
             amount = None
-        state.hear_calls[side] = state.hear_calls.get(side, 0) + 1
-        self.store.save(state)
         return {
             'transcript': transcript,
             'amount': amount,
@@ -106,10 +113,13 @@ class RoomService:
 
     def typed(self, token: str, text: str) -> dict[str, object]:
         ticket = self._ticket(token)
-        state = self.store.load()
-        side, _ = self._side(state, ticket)
-        if state.typed_calls.get(side, 0) >= MAX_TYPED_CALLS:
-            raise RoomError(429, 'Too many typed requests')
+        with self._lock:
+            state = self.store.load()
+            side, _ = self._side(state, ticket)
+            if state.typed_calls.get(side, 0) >= MAX_TYPED_CALLS:
+                raise RoomError(429, 'Too many typed requests')
+            state.typed_calls[side] = state.typed_calls.get(side, 0) + 1
+            self.store.save(state)
         conditions: list[str] = []
         try:
             matches = self.pinecone.suggest(self.config.mode, text)
@@ -120,8 +130,6 @@ class RoomService:
             amount: int | None = parse_amount(text)
         except AmountError:
             amount = None
-        state.typed_calls[side] = state.typed_calls.get(side, 0) + 1
-        self.store.save(state)
         return {
             'transcript': text,
             'amount': amount,
@@ -144,28 +152,41 @@ class RoomService:
             raise RoomError(409, 'Already sealed')
 
         valid_conditions = self._validate_conditions(conditions)
-        if self.config.mode == 'mistletoe':
-            if not isinstance(answer, bool):
-                raise RoomError(400, 'Answer must be yes or no')
-            slot.answer = answer
-            slot.amount = None
-        else:
-            if (
-                not isinstance(amount, int)
-                or isinstance(amount, bool)
-                or not (1 <= amount <= 10**12)
-            ):
-                raise RoomError(400, 'Invalid amount')
-            slot.amount = amount
-            slot.answer = None
-        slot.conditions = valid_conditions
-        slot.sealed = True
-        state.used_nonces.append(ticket.nonce)
-        self.store.save(state)
+        with self._lock:
+            state = self.store.load()
+            side, slot = self._side(state, ticket)
+            if slot.sealed:
+                raise RoomError(409, 'Already sealed')
+            if self.config.mode == 'mistletoe':
+                if not isinstance(answer, bool):
+                    raise RoomError(400, 'Answer must be yes or no')
+                slot.answer = answer
+                slot.amount = None
+            else:
+                if (
+                    not isinstance(amount, int)
+                    or isinstance(amount, bool)
+                    or not (1 <= amount <= 10**12)
+                ):
+                    raise RoomError(400, 'Invalid amount')
+                slot.amount = amount
+                slot.answer = None
+            slot.conditions = valid_conditions
+            slot.sealed = True
+            state.used_nonces.append(ticket.nonce)
+            self.store.save(state)
 
-        if state.a.sealed and state.b.sealed:
-            self._report_outcome(state)
         return {'sealed': True}
+
+    def report_if_ready(self) -> None:
+        with self._lock:
+            if self._report_started:
+                return
+            state = self.store.load()
+            if not state.a.sealed or not state.b.sealed:
+                return
+            self._report_started = True
+        threading.Thread(target=self._report_outcome, args=(state,), daemon=True).start()
 
     def _validate_conditions(self, conditions: object) -> list[tuple[str, Stance]]:
         if conditions is None:
@@ -202,4 +223,12 @@ class RoomService:
         body = json.dumps(
             {'room': self.config.room_id, 'outcome': outcome}, separators=(',', ':')
         ).encode('utf-8')
-        self.send_verdict(body, sign_body(body, self.config.room_key))
+        signature = sign_body(body, self.config.room_key)
+        last_err: Exception | None = None
+        for _attempt in range(3):
+            try:
+                self.send_verdict(body, signature)
+                return
+            except Exception as exc:
+                last_err = exc
+        raise last_err or RoomError(502, 'verdict report failed')

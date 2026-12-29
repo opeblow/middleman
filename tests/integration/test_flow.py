@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -145,8 +146,15 @@ def test_full_flow_with_fakes_and_secrecy(local_app: LocalApp) -> None:
     )
     assert status == 200 and json.loads(body) == {'sealed': True}
 
-    status, _, _ = call(app, 'GET', f'{sprite_url}health')
-    assert status == 404, 'destroyed room must return 404'
+    # Verdict is reported after the seal reply; room may take a moment to destroy.
+    destroyed = False
+    for _attempt in range(40):
+        status, _, _ = call(app, 'GET', f'{sprite_url}health')
+        if status == 404:
+            destroyed = True
+            break
+        time.sleep(0.1)
+    assert destroyed, 'destroyed room must return 404'
 
     status, _, body = call(app, 'GET', f'{app.desk_url}/api/rooms/{room_id}', headers=alice)
     assert status == 200

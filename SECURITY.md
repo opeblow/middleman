@@ -1,30 +1,38 @@
-# Security — The Middleman
+# Security notes
 
-Threat model, controls and honest limits (PRD section 9).
+This document describes the current prototype and its limitations. It is not a security certification or a claim of production readiness. The architecture and code are still being developed; the properties below are verified only to the extent noted.
 
-## Threat model
+## Design and data flow
 
-| Threat | Actor | Impact | Control |
-|---|---|---|---|
-| A learns B's limit (or vice versa) | malicious party, operator | privacy breach | limits travel browser→room only; desk never receives/stores/logs them; verdict is one bit |
-| Room eavesdropped before destroy | Fly account operator | privacy breach | room lives minutes; operator could read it before destroy — stated honestly |
-| Deepgram / Pinecone see audio or condition text | third-party providers | data processed under their own policies | stated honestly; audio capped at 2 MB, never written to disk; user text never stored in Pinecone |
-| Brute-force sealing / Deepgram credit burn | anonymous attacker with room URL | credit burn, DoS | /api/hear and /api/seal require a valid ticket for that room+role; ticket is HMAC-signed, single-use, 15-min expiry; /api/hear limited to 5 calls per role; bodies over 2 MB rejected before reading |
-| Replay / tamper of verdict | attacker | wrong outcome | X-Signature HMAC_SHA256(body, ROOM_KEY); hmac.compare_digest; idempotent; unknown fields rejected |
-| Invite guessing / joining as A | attacker | impersonation | 128-bit invite hash, stored hashed, single use; B must differ from A |
-| Session hijacking / CSRF | attacker | unauthorized room creation | HttpOnly, Secure, SameSite=Lax session cookie; CSRF token on POSTs; OAuth state |
-| XSS via user text | attacker | session theft | all user text escaped on output |
+- A participant's amount or Mistletoe answer is submitted from the browser to a room service. The room stores sealed responses in its state file while active and computes the outcome.
+- The desk handles authentication, room metadata, invitations, and the reported outcome. Integration tests check that sample amounts do not appear in the desk database, responses, or receipt when using local fakes.
+- Audio uploads go to the room and are passed to the Deepgram adapter in memory. The room endpoint rejects declared content lengths over 2 MiB. No live Deepgram processing has been verified.
+- Room state and `ROOM_KEY` are not encrypted by this application. A host or account operator with access to the active Sprite or desk can potentially inspect them before deletion.
+- The room is considered destroyed only after the Sprites adapter reports the resource absent. This has been tested with fakes, not against a live Sprite.
 
-## Honest limits (state on Privacy page and in submission)
+## Controls present in code
 
-- The other party never sees your limit.
-- The operator of this Fly account could read a room before it is destroyed.
-- Deepgram processes your audio and Pinecone processes condition text under their own policies.
-- One yes/no answer still tells you something: whether their limit is above or below yours.
+- Session cookies are signed and configured with `HttpOnly` and `SameSite=Lax`; `Secure` is enabled in real mode.
+- Desk POST routes use CSRF validation. Room tickets are signed, have an expiry, and bind room, role, and user.
+- Invitations use random tokens and are stored as hashes in the database. Joining and invite consumption have not been proven atomic under concurrent requests.
+- The room enforces one seal per role and caps hear requests. Its in-process lock protects state-file read/modify/write operations, but it does not coordinate multiple room processes.
+- The desk checks party membership before exposing room status or receipts. Creation capacity is reserved in a SQLite `BEGIN IMMEDIATE` transaction. The creator's active-room check is atomic; joining still needs atomic active-user and single-consumer enforcement.
+- Request bodies are not intentionally logged by the HTTP handlers. No independent log or telemetry audit has been completed.
+- The cancellation endpoint requires the creator's session and CSRF token.
 
-## Secrets
+## Known security gaps
 
-- No API key or service token in any file, environment variable on a Sprite, log, or git.
-- `.env.example` holds names only. Real values live in your private environment and Fly secrets (`fly secrets set`).
-- `ROOM_KEY` is a random per-room signing secret on the room Sprite only — never logged, deleted from the desk database once the room is destroyed.
-- Audio never written to disk; request bodies never logged.
+- The real WorkOS, Sprites, Deepgram, Pinecone, and Box integrations have not been verified live. Pinecone's real adapter is explicitly unimplemented pending contract verification.
+- Login state is held in process memory, so pending logins are lost on restart and are not shared between desk instances.
+- Provider calls, callback retries, receipt retry, and destruction recovery need durable workflow handling. A failed receipt upload is currently swallowed and has no retry worker.
+- There are no general per-user or per-IP rate limits, abuse alerts, or production monitoring.
+- The application does not provide encryption at rest, an independently audited CSP, or protections against a compromised host/operator.
+- Legal and privacy compliance have not been assessed by qualified counsel.
+
+## Reporting a vulnerability
+
+Please do not include private limits, access tokens, or other secrets in a report. Until a private security contact is published, open a GitHub issue with a minimal description and avoid posting exploit details or sensitive data.
+
+## Secret handling
+
+Keep real values out of source control, logs, and screenshots. `.env.example` contains variable names with empty values. In real deployments, inject secrets through the hosting environment and verify that provider connectors expose only the required endpoints. `ROOM_KEY` is generated per room and is supplied to both desk and room for signing; it is not a secret isolated from the desk operator.

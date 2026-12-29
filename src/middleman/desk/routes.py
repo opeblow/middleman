@@ -159,6 +159,14 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
                     if method == 'GET':
                         self._join(segments[1], query)
                         return
+                if (
+                    method == 'POST'
+                    and len(segments) == 4
+                    and segments[:2] == ['api', 'rooms']
+                    and segments[3] == 'cancel'
+                ):
+                    self._cancel_room(segments[2])
+                    return
                 if method == 'GET' and len(segments) == 2 and segments[0] == 'room':
                     self._room_page(segments[1])
                     return
@@ -357,6 +365,12 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
             if not isinstance(room, str) or not isinstance(outcome, str):
                 raise HttpError(400, 'bad types')
             ctx.service.verdict(room, outcome, signature, body)
+            send_json(self, 200, {'ok': True})
+
+        def _cancel_room(self, room_id: str) -> None:
+            user = self._require_user()
+            self._check_header_csrf(user)
+            ctx.service.cancel_room(room_id, user)
             send_json(self, 200, {'ok': True})
 
         def _dispatch_get(self) -> None:
