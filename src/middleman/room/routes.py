@@ -1,0 +1,185 @@
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from http.server import BaseHTTPRequestHandler
+from urllib.parse import urlsplit
+
+from middleman.domain.conditions import conditions_for
+from middleman.http_util import (
+    MAX_AUDIO_BYTES,
+    HttpError,
+    escape,
+    parse_query,
+    read_json,
+    send_html,
+    send_json,
+)
+
+from .services import RoomError, RoomService
+
+_ENTRY_HTML = """<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Middleman - Enter your limit</title>
+<style>
+:root{--bg:#F6F7F9;--ink:#0C0D10;--body:#4D5158;--muted:#8C9097;--line:#DCDEE3}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px Inter,system-ui,sans-serif;padding:40px 72px}
+h1{font:600 48px/1.05 'Inter Display',Inter,sans-serif;letter-spacing:-1.8px;margin:12px 0 24px}
+p{color:var(--body);line-height:1.6}p.k{color:var(--muted);font-size:14px;margin:0}
+input,button{font:inherit}input[type=text],input[type=number]{border:1px solid var(--line);border-radius:8px;padding:12px 14px;background:#fff;min-width:240px}
+.pill{background:var(--ink);color:#fff;border:0;border-radius:99px;padding:14px 26px;font-weight:600;cursor:pointer;min-height:44px}
+.row{margin:18px 0}.cond{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:99px;padding:8px 14px;margin:4px;background:#fff;font-size:14px}
+#msg{min-height:24px;color:var(--body);margin-top:16px}
+</style>
+<body>
+<p class="k">Step 1 of 3</p><h1>Say your number.<br>Only the middle<br><span style="color:var(--muted)">hears it.</span></h1>
+<p>Speak or type your limit. Nothing is sealed until you press <b>Seal it</b>.</p>
+<input id="ticket" type="hidden" value="__TICKET__">
+<div class="row"><button class="pill" id="speak" type="button">Hold to speak</button>
+<input id="audio" type="text" placeholder="Or type: 850,000" aria-label="Your limit">
+<button class="pill" id="hear" type="button">Check what was heard</button></div>
+<div class="row"><input id="amount" type="number" min="1" placeholder="Amount in naira" aria-label="Amount in naira"></div>
+<div id="conditions"></div>
+<div class="row"><button class="pill" id="seal" type="button">Seal it</button></div>
+<p id="msg" aria-live="polite"></p>
+<script>
+const ticket = document.getElementById('ticket').value;
+const mode = __MODE_JSON__;
+const setMsg = t => document.getElementById('msg').textContent = t;
+const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+function renderConditions(suggested){
+  const list = __CONDITIONS_JSON__;
+  const box = document.getElementById('conditions');
+  box.innerHTML = '';
+  for (const c of list){
+    const wrap = document.createElement('label'); wrap.className='cond';
+    const cb = document.createElement('input'); cb.type='checkbox'; cb.value=c.id; cb.checked=suggested.includes(c.id);
+    const stance = document.createElement('select'); stance.innerHTML='<option value="need">Need</option><option value="refuse">Refuse</option>';
+    wrap.append(cb, document.createTextNode(' '+esc(c.label)+' '), stance); box.append(wrap);
+  }
+}
+renderConditions([]);
+document.getElementById('hear').onclick = async () => {
+  const audio = document.getElementById('audio').value;
+  const resp = await fetch('/api/hear',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket,audio})});
+  const data = await resp.json();
+  if(!resp.ok){ setMsg(data.message||'Could not hear that'); return; }
+  setMsg('Heard: '+data.transcript);
+  if(data.amount) document.getElementById('amount').value = data.amount;
+  else setMsg('Heard: '+data.transcript+' - please type the amount');
+  renderConditions(data.conditions||[]);
+};
+document.getElementById('speak').onclick = () => setMsg('Microphone capture requires HTTPS; you can type your limit instead.');
+document.getElementById('seal').onclick = async () => {
+  const amountVal = document.getElementById('amount').value;
+  const conditions = [...document.querySelectorAll('#conditions .cond')].filter(w=>w.querySelector('input').checked)
+    .map(w=>({id:w.querySelector('input').value,stance:w.querySelector('select').value}));
+  const body = {ticket, conditions, amount: amountVal?Number(amountVal):null, answer: mode==='mistletoe'?true:null};
+  const resp = await fetch('/api/seal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const data = await resp.json();
+  setMsg(resp.ok ? 'Sealed. Your room is deciding.' : (data.message||'Could not seal'));
+};
+</script></body></html>
+"""
+
+
+def make_handler(
+    service_for_name: Callable[[str], RoomService | None],
+    is_alive: Callable[[str], bool],
+) -> type[BaseHTTPRequestHandler]:
+    class RoomHandler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: object) -> None:
+            return
+
+        def _service(self, name: str) -> RoomService:
+            service = service_for_name(name)
+            if service is None:
+                raise HttpError(404, 'Room not found')
+            return service
+
+        def _room_name(self) -> str:
+            parts = urlsplit(self.path)
+            segments = [s for s in parts.path.split('/') if s]
+            if segments and segments[0] == 'r' and len(segments) > 1:
+                return segments[1]
+            return ''
+
+        def _dispatch(self, method: str) -> None:
+            try:
+                name = self._room_name()
+                if name and not is_alive(name):
+                    send_json(self, 404, {'message': 'Room gone'})
+                    return
+                path, query = parse_query(self.path)
+                if method == 'GET' and path.endswith('/health'):
+                    send_json(self, 200, {'ok': True})
+                    return
+                if method == 'GET' and (path == '/' or path.endswith('/r/' + name + '/')):
+                    self._entry(name, query)
+                    return
+                if method == 'POST' and path.endswith('/api/hear'):
+                    self._hear(name)
+                    return
+                if method == 'POST' and path.endswith('/api/seal'):
+                    self._seal(name)
+                    return
+                send_json(self, 404, {'message': 'Not found'})
+            except HttpError as exc:
+                send_json(self, exc.status, {'message': exc.message})
+            except RoomError as exc:
+                send_json(self, exc.status, {'message': exc.message})
+            except Exception:
+                send_json(self, 500, {'message': 'Room error'})
+
+        def _entry(self, name: str, query: dict[str, str]) -> None:
+            service = self._service(name)
+            ticket = escape(query.get('t', ''))
+            mode = service.config.mode
+            conds = [{'id': c.id, 'label': c.label} for c in conditions_for(mode)]
+            page = (
+                _ENTRY_HTML.replace('__TICKET__', ticket)
+                .replace('__MODE_JSON__', json.dumps(mode))
+                .replace('__CONDITIONS_JSON__', json.dumps(conds))
+            )
+            send_html(self, 200, page)
+
+        def _hear(self, name: str) -> None:
+            service = self._service(name)
+            length = int(self.headers.get('Content-Length', '0') or '0')
+            if length > MAX_AUDIO_BYTES + 4096:
+                remaining = min(length, MAX_AUDIO_BYTES * 4)
+                while remaining > 0:
+                    chunk = self.rfile.read(min(65536, remaining))
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
+                send_json(self, 413, {'message': 'payload too large'})
+                return
+            data = read_json(self)
+            ticket = data.get('ticket')
+            audio = data.get('audio')
+            if not isinstance(ticket, str) or not isinstance(audio, str):
+                raise HttpError(400, 'ticket and audio required')
+            send_json(self, 200, service.hear(ticket, audio.encode('utf-8')))
+
+        def _seal(self, name: str) -> None:
+            service = self._service(name)
+            data = read_json(self)
+            ticket = data.get('ticket')
+            if not isinstance(ticket, str):
+                raise HttpError(400, 'ticket required')
+            result = service.seal(
+                ticket,
+                data.get('amount'),
+                data.get('answer'),
+                data.get('conditions'),
+            )
+            send_json(self, 200, result)
+
+        def do_GET(self) -> None:
+            self._dispatch('GET')
+
+        def do_POST(self) -> None:
+            self._dispatch('POST')
+
+    return RoomHandler
