@@ -12,9 +12,8 @@ Checkboxes with an acceptance test for each. Update as work progresses.
   - Acceptance: numbered steps for Fly, WorkOS, Box, Pinecone, Deepgram; each connector has access policy + endpoint allow-list; Fly account last; [OPE] marks; common errors table
 - [x] docs/ARCHITECTURE.md written
   - Acceptance: Mermaid sequence diagrams for create, seal, verdict, destroy; state machine; data model; trust boundaries
-- [ ] docs/SECURITY.md written
+- [x] docs/SECURITY.md written
   - Acceptance: threat model, controls, honest limits per PRD section 9
-    - NOTE: file does not exist yet; next docs task.
 - [ ] README.md, .env.example, .gitignore, LICENSE (MIT), AGENTS.md written
 - [ ] pyproject.toml written (pytest, ruff, mypy, Playwright as dev deps; stdlib runtime)
 - [ ] .github/workflows/ci.yml written (lint, type check, unit + integration tests)
