@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -19,6 +19,8 @@ from scripts.local_run import LocalSpritesAdapter
 class LocalApp:
     desk_url: str
     room_url: str
+    responses: list = field(default_factory=list)
+    urls: list = field(default_factory=list)
 
 
 @pytest.fixture
