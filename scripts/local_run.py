@@ -1,18 +1,23 @@
 from __future__ import annotations
 
 import json
+import sys
 import threading
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from middleman.adapters.factory import AdapterBundle, build_adapters
-from middleman.adapters.fakes import FakeSpritesAdapter
-from middleman.config import Config
-from middleman.desk.server import build_context, make_server
-from middleman.desk.services import DeskService
-from middleman.room.routes import make_handler
-from middleman.room.services import RoomConfig, RoomService
-from middleman.room.state import StateStore
+_ROOT = Path(__file__).resolve().parents[1]
+if str(_ROOT / 'src') not in sys.path:
+    sys.path.insert(0, str(_ROOT / 'src'))
+
+from middleman.adapters.factory import AdapterBundle, build_adapters  # noqa: E402
+from middleman.adapters.fakes import FakeSpritesAdapter  # noqa: E402
+from middleman.config import Config  # noqa: E402
+from middleman.desk.server import build_context, make_server  # noqa: E402
+from middleman.desk.services import DeskService  # noqa: E402
+from middleman.room.routes import make_handler  # noqa: E402
+from middleman.room.services import RoomConfig, RoomService  # noqa: E402
+from middleman.room.state import StateStore  # noqa: E402
 
 
 class LocalSpritesAdapter(FakeSpritesAdapter):
