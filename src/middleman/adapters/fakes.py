@@ -84,7 +84,7 @@ class FakeDeepgramAdapter:
         self.transcripts = transcripts or {}
         self.speak_calls: list[str] = []
 
-    def listen(self, audio: bytes) -> str:
+    def listen(self, audio: bytes, content_type: str | None = None) -> str:
         if audio in self.transcripts:
             return self.transcripts[audio]
         return audio.decode('utf-8', errors='replace').strip()

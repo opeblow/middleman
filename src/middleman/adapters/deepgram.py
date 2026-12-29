@@ -16,9 +16,14 @@ class DeepgramAdapter:
             raise AdapterError('DEEPGRAM_GATEWAY not set (run locally with MM_MODE=fake)')
         return self.gateway
 
-    def listen(self, audio: bytes) -> str:
+    def listen(self, audio: bytes, content_type: str | None = None) -> str:
         base = self._require()
-        status, body = _request(f'{base}/v1/listen', 'POST', body=audio, content_type='audio/webm')
+        status, body = _request(
+            f'{base}/v1/listen',
+            'POST',
+            body=audio,
+            content_type=content_type or 'application/octet-stream',
+        )
         if status != 200:
             raise AdapterError(f'listen returned {status}')
         data = json.loads(body)

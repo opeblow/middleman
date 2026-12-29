@@ -97,9 +97,13 @@ def test_full_flow_with_fakes_and_secrecy(local_app: LocalApp) -> None:
     status, _, body = call(app, 'GET', room_entry)
     assert status == 200 and ticket in body
 
-    hear_req = json.dumps({'ticket': ticket, 'audio': '850,000 a year, pets allowed'}).encode()
+    hear_req = b'850,000 a year, pets allowed'
     status, _, body = call(
-        app, 'POST', f'{sprite_url}api/hear', hear_req, {'Content-Type': 'application/json'}
+        app,
+        'POST',
+        f'{sprite_url}api/hear',
+        hear_req,
+        {'Content-Type': 'text/plain', 'X-Ticket': ticket},
     )
     assert status == 200, body
     heard = json.loads(body)
@@ -123,9 +127,13 @@ def test_full_flow_with_fakes_and_secrecy(local_app: LocalApp) -> None:
     assert status == 302
     b_ticket = urllib.parse.parse_qs(urllib.parse.urlsplit(str(hdrs['Location'])).query)['t'][0]
 
-    hear_b = json.dumps({'ticket': b_ticket, 'audio': '7654321 no pets'}).encode()
+    hear_b = b'7654321 no pets'
     status, _, body = call(
-        app, 'POST', f'{sprite_url}api/hear', hear_b, {'Content-Type': 'application/json'}
+        app,
+        'POST',
+        f'{sprite_url}api/hear',
+        hear_b,
+        {'Content-Type': 'text/plain', 'X-Ticket': b_ticket},
     )
     assert status == 200 and json.loads(body)['amount'] == amt_b
 

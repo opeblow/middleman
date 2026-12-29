@@ -82,13 +82,13 @@ class RoomService:
             return 'b', state.b
         raise RoomError(409, 'Room is full')
 
-    def hear(self, token: str, audio: bytes) -> dict[str, object]:
+    def hear(self, token: str, audio: bytes, content_type: str | None = None) -> dict[str, object]:
         ticket = self._ticket(token)
         state = self.store.load()
         side, _ = self._side(state, ticket)
         if state.hear_calls.get(side, 0) >= MAX_HEAR_CALLS:
             raise RoomError(429, 'Too many hear requests')
-        transcript = self.deepgram.listen(audio)
+        transcript = self.deepgram.listen(audio, content_type)
         matches = self.pinecone.suggest(self.config.mode, transcript)
         conditions = suggest_conditions(self.config.mode, matches)
         try:

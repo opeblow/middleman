@@ -54,13 +54,13 @@ def test_room_page_hear_and_seal_use_js_urls(local_app: LocalApp) -> None:
     origin = _origin(room_entry)
 
     # "Check what was heard" calls API_BASE + 'api/hear'.
-    hear_body = json.dumps({'ticket': ticket, 'audio': '850000'}).encode()
+    hear_body = b'850000'
     status, _, resp = call(
         app,
         'POST',
         origin + base + 'api/hear',
         hear_body,
-        {'Content-Type': 'application/json'},
+        {'Content-Type': 'text/plain', 'X-Ticket': ticket},
     )
     assert status == 200, resp
     assert 'Room not found' not in resp

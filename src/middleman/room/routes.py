@@ -79,7 +79,7 @@ document.getElementById('yes').onclick = () => { mistletoeAnswer = true; documen
 document.getElementById('no').onclick = () => { mistletoeAnswer = false; document.getElementById('no').style.borderColor = '#0C0D10'; document.getElementById('yes').style.borderColor = ''; };
 document.getElementById('hear').onclick = async () => {
   const audio = document.getElementById('audio').value;
-  const resp = await fetch(API_BASE + 'api/hear',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket,audio})});
+  const resp = await fetch(API_BASE + 'api/hear',{method:'POST',headers:{'Content-Type':'text/plain','X-Ticket':ticket},body:audio});
   const data = await resp.json();
   if(!resp.ok){ setMsg(data.message||'Could not hear that'); return; }
   setMsg('Heard: '+data.transcript);
@@ -87,30 +87,33 @@ document.getElementById('hear').onclick = async () => {
   else setMsg('Heard: '+data.transcript+' - please type the amount');
   renderConditions(data.conditions||[]);
 };
-document.getElementById('speak').onclick = async () => {
+let rec = null;
+document.getElementById('speak').onmousedown = async () => {
   if (!navigator.mediaDevices || !window.MediaRecorder) { setMsg('Microphone not available; type your limit instead.'); return; }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({audio:true});
-    const rec = new MediaRecorder(stream);
+    rec = new MediaRecorder(stream);
     const chunks = [];
     rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
     rec.start();
-    setMsg('Listening... click Seal when done speaking.');
-    setTimeout(() => { rec.stop(); }, 4000);
+    setMsg('Listening... release to stop.');
+    setTimeout(() => { if (rec && rec.state !== 'inactive') rec.stop(); }, 15000);
     rec.onstop = async () => {
       stream.getTracks().forEach(t => t.stop());
-      const blob = new Blob(chunks, {type: rec.mimeType || 'audio/webm'});
-      const buf = await blob.arrayBuffer();
-      const b64 = btoa(String.fromCharCode(...new Uint8Array(buf)));
-      const resp = await fetch(API_BASE + 'api/hear', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ticket, audio: b64})});
+      const mime = rec.mimeType || 'audio/webm';
+      rec = null;
+      const blob = new Blob(chunks, {type: mime});
+      const resp = await fetch(API_BASE + 'api/hear', {method:'POST', headers:{'Content-Type':blob.type,'X-Ticket':ticket}, body: blob});
       const data = await resp.json();
       if (!resp.ok) { setMsg(data.message||'Could not hear that'); return; }
       setMsg('Heard: '+data.transcript);
       if (!isMistletoe && data.amount) document.getElementById('amount').value = data.amount;
       renderConditions(data.conditions||[]);
     };
+    rec.onerror = () => { setMsg('Microphone error; type your limit instead.'); };
   } catch (e) { setMsg('Microphone blocked; type your limit instead.'); }
 };
+document.getElementById('speak').onmouseup = () => { if (rec && rec.state !== 'inactive') rec.stop(); };
 document.getElementById('seal').onclick = async () => {
   const conditions = [...document.querySelectorAll('#conditions .cond')].filter(w=>w.querySelector('input').checked)
     .map(w=>({id:w.querySelector('input').value,stance:w.querySelector('select').value}));
@@ -224,8 +227,11 @@ def make_handler(
 
         def _hear(self, name: str) -> None:
             service = self._service(name)
+            ticket = self.headers.get('X-Ticket', '')
+            if not isinstance(ticket, str) or not ticket:
+                raise HttpError(400, 'ticket required')
             length = int(self.headers.get('Content-Length', '0') or '0')
-            if length > MAX_AUDIO_BYTES + 4096:
+            if length > MAX_AUDIO_BYTES:
                 remaining = min(length, MAX_AUDIO_BYTES * 4)
                 while remaining > 0:
                     chunk = self.rfile.read(min(65536, remaining))
@@ -234,12 +240,9 @@ def make_handler(
                     remaining -= len(chunk)
                 send_json(self, 413, {'message': 'payload too large'})
                 return
-            data = read_json(self)
-            ticket = data.get('ticket')
-            audio = data.get('audio')
-            if not isinstance(ticket, str) or not isinstance(audio, str):
-                raise HttpError(400, 'ticket and audio required')
-            send_json(self, 200, service.hear(ticket, audio.encode('utf-8')))
+            data = self.rfile.read(length) if length else b''
+            content_type = self.headers.get('Content-Type', 'application/octet-stream')
+            send_json(self, 200, service.hear(ticket, data, content_type))
 
         def _seal(self, name: str) -> None:
             service = self._service(name)

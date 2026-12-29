@@ -27,20 +27,32 @@ def test_hear_limits(local_app: LocalApp) -> None:
     status, hdrs, _ = call(app, 'GET', f'{app.desk_url}/api/rooms/{room_id}/ticket', headers=alice)
     ticket = urllib.parse.parse_qs(urllib.parse.urlsplit(str(hdrs['Location'])).query)['t'][0]
 
-    big = json.dumps({'ticket': ticket, 'audio': 'x' * (2 * 1024 * 1024)}).encode()
+    big = b'x' * ((2 * 1024 * 1024) + 1)
     status, _, _ = call(
-        app, 'POST', f'{sprite_url}api/hear', big, {'Content-Type': 'application/json'}
+        app,
+        'POST',
+        f'{sprite_url}api/hear',
+        big,
+        {'Content-Type': 'text/plain', 'X-Ticket': ticket},
     )
     assert status == 413
 
-    small = json.dumps({'ticket': ticket, 'audio': '900000 pets ok'}).encode()
+    small = b'900000 pets ok'
     for _ in range(5):
         status, _, _ = call(
-            app, 'POST', f'{sprite_url}api/hear', small, {'Content-Type': 'application/json'}
+            app,
+            'POST',
+            f'{sprite_url}api/hear',
+            small,
+            {'Content-Type': 'text/plain', 'X-Ticket': ticket},
         )
         assert status == 200
     status, _, _ = call(
-        app, 'POST', f'{sprite_url}api/hear', small, {'Content-Type': 'application/json'}
+        app,
+        'POST',
+        f'{sprite_url}api/hear',
+        small,
+        {'Content-Type': 'text/plain', 'X-Ticket': ticket},
     )
     assert status == 429
 
