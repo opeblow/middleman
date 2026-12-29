@@ -70,6 +70,7 @@
   - [5.6 Box — a receipt with no numbers](#56-box-a-receipt-with-no-numbers)
   - [5.7 Connector map and endpoint allow-lists](#57-connector-map-and-endpoint-allow-lists)
   - [5.8 Failure handling across sponsors](#58-failure-handling-across-sponsors)
+  - [5.9 Official documentation read per sponsor](#59-official-documentation-read-per-sponsor)
 
 **Chapter VI — The Repository**
 - [6. File structure](#6-file-structure)
@@ -172,13 +173,17 @@ The approved design kit is a white studio (`#F6F7F9`), tight black Inter Display
 
 ## 3. The four designed screens
 
-All four stills below are the real reduced-motion PNGs shipped in `src/middleman/web/static/assets/`; the animated 3-second 36-frame `.webp` loops sit beside them. Design source lives in `design-kit/`.
+Every screen is shown twice below: first the **product still** shipped in `src/middleman/web/static/assets/` (reduced-motion PNG; the animated 3-second 36-frame `.webp` loop sits beside it), then the **full-page approved composition** from `design-kit/reference-screens/`, which shows the complete page — nav, 3D object, kicker, three-line headline, button, body copy and footer columns — in one 1440×900 frame. Design source lives in `design-kit/`.
 
 ### 3.1 Landing: Two secrets in, one answer out
 
-![Landing page](src/middleman/web/static/assets/hero.png)
+![Landing still](src/middleman/web/static/assets/hero.png)
 
-*Kicker: "A private go-between for two people". Asset: silver envelope with a gold `M` seal.*
+*Product still · Kicker: "A private go-between for two people". Asset: silver envelope with a gold `M` seal.*
+
+![Landing full-page composition](design-kit/reference-screens/hero.png)
+
+*Full-page landing composition (`design-kit/reference-screens/hero.png`).*
 
 - **What you see:** nav logo `MIDDLE` + ink-box `MAN`, links ("How it works", "Privacy", "Mistletoe mode"), an ink pill "Start a secret", three-line 82px headline with line 3 in `--muted`, supporting copy, and a three-column footer strip (`Your limit: Sealed · Their limit: Sealed · Built on: Fly.io Sprites`).
 - **Selling point:** states the whole product in three lines before you sign in. No forms, no pricing table, no explanation required to understand the twist.
@@ -186,9 +191,13 @@ All four stills below are the real reduced-motion PNGs shipped in `src/middleman
 
 ### 3.2 Enter: Say your number
 
-![Enter screen](src/middleman/web/static/assets/speak.png)
+![Enter still](src/middleman/web/static/assets/speak.png)
 
-*Kicker: "Step 1 of 3". Asset: upright chrome capsule with three expanding silver/gold/silver rings.*
+*Product still · Kicker: "Step 1 of 3". Asset: upright chrome capsule with three expanding silver/gold/silver rings.*
+
+![Enter full-page composition](design-kit/reference-screens/speak.png)
+
+*Full-page enter/speak composition (`design-kit/reference-screens/speak.png`).*
 
 - **What you see:** "Hold to speak", an input to type instead, "Check what was heard", the editable amount in naira, up to 5 condition chips with Need/Refuse switches, and "Seal it". Footer: `Heard: the live transcript · Visible to: You · Sign-in: WorkOS`.
 - **Selling point:** *confirmation before commitment*. Speech and typing both land on a number you can see and edit; nothing is sealed until "Seal it". Sealing twice returns `409`.
@@ -196,31 +205,41 @@ All four stills below are the real reduced-motion PNGs shipped in `src/middleman
 
 ### 3.3 Verdict: You overlap
 
-![Verdict screen](src/middleman/web/static/assets/verdict.png)
+![Verdict still](src/middleman/web/static/assets/verdict.png)
 
-*Kicker: "The verdict". Asset: two interlocked rings, silver and gold, with a small chrome ball.*
+*Product still · Kicker: "The verdict". Asset: two interlocked rings, silver and gold, with a small chrome ball.*
+
+![Verdict full-page composition](design-kit/reference-screens/verdict.png)
+
+*Full-page verdict composition (`design-kit/reference-screens/verdict.png`).*
 
 - **What you see:** one plain outcome, "Save receipt to Box", an optional read-aloud of the verdict, and `Result · Limits revealed: None · Receipt: Box`.
 - **Selling point:** the answer without the embarrassment. Neither side learns the other's number, only whether a deal is possible. The receipt (Box) is shareable precisely because it contains no numbers.
 
 ### 3.4 Destroy: Now the computer goes
 
-![Destroy screen](src/middleman/web/static/assets/gone.png)
+![Destroy still](src/middleman/web/static/assets/gone.png)
 
-*Kicker: "Self-destruct". Asset: 3×3×3 cube of white/silver/chrome blocks with one gold block, bursting and reassembling.*
+*Product still · Kicker: "Self-destruct". Asset: 3×3×3 cube of white/silver/chrome blocks with one gold block, bursting and reassembling.*
+
+![Destroy full-page composition](design-kit/reference-screens/gone.png)
+
+*Full-page destroy/gone composition (`design-kit/reference-screens/gone.png`).*
 
 - **What you see:** "The secret is told. Now the computer goes." Footer: `Sprite: live status · Questions asked: 1 · Next one: A fresh computer`.
 - **Selling point:** the payoff of the whole architecture made visible. The page never claims "destroyed" until the desk's `GET` on the Sprite returns `404` — the UI is honest about the lifecycle.
 
 ### 3.5 Supporting screens in the same system
 
-| Screen | Headline | Behaviour |
-|---|---|---|
-| **Create** | "What are we / settling? /" | Four outlined rows (Rent, Price, Salary, Mistletoe) then two role pills |
-| **Making your computer** | "Making your / computer." | Real create/copy/start stages polled on `/health` (≤60 s) |
-| **Waiting** | "Sealed. / Now send / them the link." | 128-bit invite link, hashed and single-use in desk SQLite |
-| **No overlap** | "No overlap. / Nothing else / to report." | `verdict.png` still in greyscale; no reason given |
-| **Errors** | One plain sentence | One button, no 3D |
+The design kit renders four full-page compositions above; the five screens below reuse the same tokens, typography and 3D assets and are specified in [docs/PRD.md §8.6](docs/PRD.md). No separate full-page PNG exists for them in `design-kit/reference-screens/`, so they are described rather than pictured.
+
+| Screen | Headline | Behaviour | Selling point |
+|---|---|---|---|
+| **Create** | "What are we / settling? /" | Four outlined rows (Rent, Price, Salary, Mistletoe) then two role pills; asset: hero | Picks mode and who you are in two taps before any secret is asked for |
+| **Making your computer** | "Making your / computer." | Kicker "Step 0"; real create/copy/start stages polled on `/health` (≤60 s); asset: gone, reading as assembling | Makes the disposable machine feel real instead of a spinner |
+| **Waiting** | "Sealed. / Now send / them the link." | 128-bit invite link, copy-link pill, hashed and single-use in desk SQLite | B enters on a link, not an account lookup; A's number is already sealed |
+| **No overlap** | "No overlap. / Nothing else / to report." | `verdict.png` still in greyscale; no reason given | A clean "no deal" without revealing who was too high or too low |
+| **Errors** | One plain sentence | One button, no 3D | Failure stays legible and never leaks internal state |
 
 Responsive rules: below 900px single column, order nav → object → kicker → headline → button → text → footer, no horizontal scroll at 360px, 2px ink focus ring, buttons ≥44px, `prefers-reduced-motion` shows the PNG stills, verdict announced with `aria-live="polite"` and never colour-only.
 
@@ -276,14 +295,18 @@ All comparisons use `hmac.compare_digest`. Every user-supplied string is HTML-es
 
 `src/middleman/domain/` imports nothing from `adapters/`, `desk/` or `room/`:
 
-```
-amounts.py:    integer naira, 1 .. 10**12, no floats; 850000, 850,000, ₦850k,
-               850 thousand, 1.2 million, number words; ambiguous → ask user to type
-conditions.py: fixed catalogue per mode (~20 terms with id/label/phrases), stance need|refuse
-rules.py:      overlap = payer_max >= receiver_min
-               conflict = any term one side needs and the other refuses
-               outcome = "overlap" if overlap and not conflict else "no_overlap"
-               mistletoe = "mutual" if both yes else "not_this_time"
+```text
+src/middleman/domain/
+├── amounts.py      # integer naira, 1 .. 10**12, no floats; 850000, 850,000,
+│                   # ₦850k, 850 thousand, 1.2 million, number words;
+│                   # ambiguous → ask user to type
+├── conditions.py   # fixed catalogue per mode (~20 terms with id/label/phrases),
+│                   # stance need|refuse
+└── rules.py        # overlap  = payer_max >= receiver_min
+                    # conflict = any term one side needs and the other refuses
+                    # outcome  = "overlap" if overlap and not conflict
+                    #            else "no_overlap"
+                    # mistletoe = "mutual" if both yes else "not_this_time"
 ```
 
 The result never says *why* a pair failed. Ties overlap (`payer_max == receiver_min`).
@@ -415,6 +438,18 @@ A connector with no access policy denies all Sprites. Gateway URLs are discovere
 | Room creation `402` / `429` | "No computer available right now" (desk `429`) |
 | Destroy fails | Show "Destroying", retry; never claim success |
 | WorkOS fails | Plain error and retry |
+
+### 5.9 Official documentation read per sponsor
+
+Every adapter was written against the sponsor's own docs, not guessed from memory. The table names the exact pages consulted and the concrete request/response contract each one confirmed. Where the docs disagree with an assumption, the code follows the docs.
+
+| Sponsor | Official docs consulted | Contract confirmed from those docs and used in code |
+|---|---|---|
+| **Fly.io Sprites** | [Connectors concepts](https://docs.fly.io/sprites/concepts/connectors), [connector catalog](https://fly.io/sprites/ecosystem/), [Create a Sprite](https://docs.fly.io/sprites/api/2026-12-01/sprites/create-a-sprite), [Write File](https://docs.fly.io/sprites/api/filesystem/write-file), [Create service](https://docs.fly.io/sprites/api/services/create-service), [Delete a Sprite](https://docs.fly.io/sprites/api/sprites/delete-a-sprite) | `POST /v1/sprites` creates a Sprite; `PUT /v1/sprites/{name}/fs/write` takes raw `application/octet-stream` bytes with query `path`/`mode`/`mkdirParents` and returns `{mode, path, size}`; `PUT /v1/sprites/{name}/services/{service_name}` takes `cmd`, `args`, `dir`, `env`, `http_port`, `needs` with `Authorization: Bearer <token>` and `Sprites-Api-Version` (default `2026-01-09`); `DELETE /v1/sprites/{name}` returns `204`, and the later `GET` returning `404` is our only proof of destruction. |
+| **WorkOS AuthKit** | [OAuth applications / Public applications](https://workos.com/docs/authkit/connect/oauth), [AuthKit OAuth metadata](https://workos.com/docs/authkit/mcp), [AuthKit code exchange](https://workos.com/docs/reference/authkit/authentication/code.md), [Session resilience](https://workos.com/docs/authkit/session-resilience) | Public OAuth apps cannot hold a client secret and **must** use PKCE; `authorization_code` with `S256` (`code_challenge_methods_supported: ["S256"]`), `token_endpoint_auth_methods_supported` includes `none`, token endpoint `https://<authkit_domain>/oauth2/token`. Our desk sends only `WORKOS_CLIENT_ID`, `state`, `code_verifier` and the authorization `code`, never a `client_secret`. |
+| **Deepgram** | [Listen (pre-recorded) STT reference](https://developers.deepgram.com/reference/speech-to-text/listen-pre-recorded), [Text to Speech docs](https://developers.deepgram.com/docs/text-to-speech) | `POST https://api.deepgram.com/v1/listen` for speech-to-text on the room side (audio capped at 2 MB, never written to disk); `POST https://api.deepgram.com/v1/speak?model=aura-2-thalia-en` with `Authorization: Token <DEEPGRAM_API_KEY>` streaming MP3 for the desk's read-aloud verdict. |
+| **Pinecone Starter** | [llama-text-embed-v2 model](https://docs.pinecone.io/models/llama-text-embed-v2), [Generate vectors reference](https://docs.pinecone.io/reference/api/2026-10/inference/generate-vectors), [Integrated embedding guide](https://docs.pinecone.io/guides/search/integrated-embedding), [Rate limits](https://docs.pinecone.io/reference/api/database-limits/rate-limits) | `llama-text-embed-v2` is Starter-eligible, 1,024 default dimensions, 2,048-token input limit, `input_type` `passage` for writes and `query` for reads; `POST https://api.pinecone.io/embed` with `Api-Key` and `X-Pinecone-Api-Version: 2026-10` returns `data[].values`; Starter allowance is 5,000,000 embedding tokens/month with 250,000 passage and 50,000 query tokens/minute — far above seeding ~20 fixed conditions. |
+| **Box** | [Upload file reference](https://developer.box.com/reference/post-files-content), [Uploads guide](https://developer.box.com/guides/uploads), [Fly.io Box connector: enable file upload](https://community.fly.io/t/box-connector-enable-file-upload-and-version-endpoints/29168) | `POST https://upload.box.com/api/2.0/files/content` with `Authorization: Bearer <ACCESS_TOKEN>` and `multipart/form-data`; the JSON `attributes` part (`name`, `parent.id`) **must** come before `file` or Box returns `400 metadata_after_file_contents`; direct upload cap is 50 MB; `201` returns the new file `id`, which the desk stores so parties can read the number-free receipt. |
 
 ---
 
@@ -723,17 +758,14 @@ Say these plainly, as required by [docs/PRD.md §9](docs/PRD.md) and [PRIVACY.md
 
 ### 10.2 External references
 
-- Hack-mas: https://fly.io/hackmas/
-- Sprites connectors: https://docs.fly.io/sprites/concepts/connectors
-- Sprites connector catalog: https://fly.io/sprites/ecosystem/
-- Create a Sprite: https://docs.fly.io/sprites/api/sprites/create-a-sprite
-- Write file: https://docs.fly.io/sprites/api/filesystem/write-file
-- Create service: https://docs.fly.io/sprites/api/services/create-service
-- Delete a Sprite: https://docs.fly.io/sprites/api/sprites/delete-a-sprite
-- WorkOS AuthKit PKCE code exchange: https://workos.com/docs/reference/authkit/authentication/code.md
-- Box connector file upload: https://community.fly.io/t/box-connector-enable-file-upload-and-version-endpoints/29168
-- Deepgram TTS: https://developers.deepgram.com/docs/text-to-speech
-- Pinecone rate limits: https://docs.pinecone.io/reference/api/database-limits/rate-limits
+Full contract notes for each link are in [§5.9](#59-official-documentation-read-per-sponsor).
+
+- **Hack-mas:** https://fly.io/hackmas/
+- **Fly.io Sprites:** https://docs.fly.io/sprites/concepts/connectors · https://fly.io/sprites/ecosystem/ · https://docs.fly.io/sprites/api/2026-12-01/sprites/create-a-sprite · https://docs.fly.io/sprites/api/filesystem/write-file · https://docs.fly.io/sprites/api/services/create-service · https://docs.fly.io/sprites/api/sprites/delete-a-sprite
+- **WorkOS AuthKit:** https://workos.com/docs/authkit/connect/oauth · https://workos.com/docs/authkit/mcp · https://workos.com/docs/reference/authkit/authentication/code.md · https://workos.com/docs/authkit/session-resilience
+- **Deepgram:** https://developers.deepgram.com/reference/speech-to-text/listen-pre-recorded · https://developers.deepgram.com/docs/text-to-speech
+- **Pinecone:** https://docs.pinecone.io/models/llama-text-embed-v2 · https://docs.pinecone.io/reference/api/2026-10/inference/generate-vectors · https://docs.pinecone.io/guides/search/integrated-embedding · https://docs.pinecone.io/reference/api/database-limits/rate-limits
+- **Box:** https://developer.box.com/reference/post-files-content · https://developer.box.com/guides/uploads · https://community.fly.io/t/box-connector-enable-file-upload-and-version-endpoints/29168
 
 ---
 
