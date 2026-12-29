@@ -24,6 +24,7 @@ from middleman.domain.amounts import AmountError, parse_amount
         ('1', 1),
         ('1000000000000', 10**12),
         ('eight hundred and fifty thousand', 850_000),
+        ('eight hundred and fifty thousand naira, no more', 850_000),
         ('eight hundred fifty thousand naira', 850_000),
         ('one million', 1_000_000),
         ('one million two hundred thousand', 1_200_000),
