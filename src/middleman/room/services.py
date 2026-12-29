@@ -1,0 +1,159 @@
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from middleman.adapters.base import DeepgramAdapter, PineconeAdapter
+from middleman.domain.amounts import AmountError, parse_amount
+from middleman.domain.conditions import MODES, condition_ids, suggest_conditions
+from middleman.domain.rules import Mode, MoneyOffer, YesNoOffer, decide_mistletoe, decide_money
+from middleman.security.signatures import sign_body
+from middleman.security.tickets import Ticket, verify_ticket
+
+from .state import RoomState, SideState, StateStore
+
+MAX_HEAR_CALLS = 5
+MAX_CONDITIONS = 5
+
+
+class RoomError(Exception):
+    def __init__(self, status: int, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+        self.message = message
+
+
+@dataclass(frozen=True)
+class RoomConfig:
+    room_id: str
+    room_key: bytes
+    mode: Mode
+    a_role: str
+
+
+class RoomService:
+    def __init__(
+        self,
+        config: RoomConfig,
+        store: StateStore,
+        deepgram: DeepgramAdapter,
+        pinecone: PineconeAdapter,
+        send_verdict: Callable[[bytes, str], None],
+    ) -> None:
+        self.config = config
+        self.store = store
+        self.deepgram = deepgram
+        self.pinecone = pinecone
+        self.send_verdict = send_verdict
+
+    def _ticket(self, token: str) -> Ticket:
+        try:
+            ticket = verify_ticket(token, self.config.room_key)
+        except ValueError as exc:
+            raise RoomError(401, 'Invalid ticket') from exc
+        if ticket.room != self.config.room_id:
+            raise RoomError(403, 'Wrong room')
+        return ticket
+
+    def _side(self, state: RoomState, ticket: Ticket) -> tuple[str, SideState]:
+        if ticket.role == self.config.a_role:
+            return 'a', state.a
+        return 'b', state.b
+
+    def hear(self, token: str, audio: bytes) -> dict[str, object]:
+        ticket = self._ticket(token)
+        state = self.store.load()
+        side, _ = self._side(state, ticket)
+        if state.hear_calls.get(side, 0) >= MAX_HEAR_CALLS:
+            raise RoomError(429, 'Too many hear requests')
+        transcript = self.deepgram.listen(audio)
+        matches = self.pinecone.suggest(self.config.mode, transcript)
+        conditions = suggest_conditions(self.config.mode, matches)
+        try:
+            amount: int | None = parse_amount(transcript)
+        except AmountError:
+            amount = None
+        state.hear_calls[side] = state.hear_calls.get(side, 0) + 1
+        self.store.save(state)
+        return {
+            'transcript': transcript,
+            'amount': amount,
+            'conditions': conditions,
+        }
+
+    def seal(
+        self,
+        token: str,
+        amount: object,
+        answer: object,
+        conditions: object,
+    ) -> dict[str, object]:
+        ticket = self._ticket(token)
+        state = self.store.load()
+        if ticket.nonce in state.used_nonces:
+            raise RoomError(409, 'Already sealed')
+        side, slot = self._side(state, ticket)
+        if slot.sealed:
+            raise RoomError(409, 'Already sealed')
+
+        valid_conditions = self._validate_conditions(conditions)
+        if self.config.mode == 'mistletoe':
+            if not isinstance(answer, bool):
+                raise RoomError(400, 'Answer must be yes or no')
+            slot.answer = answer
+            slot.amount = None
+        else:
+            if (
+                not isinstance(amount, int)
+                or isinstance(amount, bool)
+                or not (1 <= amount <= 10**12)
+            ):
+                raise RoomError(400, 'Invalid amount')
+            slot.amount = amount
+            slot.answer = None
+        slot.conditions = valid_conditions
+        slot.sealed = True
+        state.used_nonces.append(ticket.nonce)
+        self.store.save(state)
+
+        if state.a.sealed and state.b.sealed:
+            self._report_outcome(state)
+        return {'sealed': True}
+
+    def _validate_conditions(self, conditions: object) -> list[tuple[str, str]]:
+        if conditions is None:
+            return []
+        if not isinstance(conditions, list) or len(conditions) > MAX_CONDITIONS:
+            raise RoomError(400, 'Invalid conditions')
+        valid_ids = condition_ids(self.config.mode)
+        out: list[tuple[str, str]] = []
+        for item in conditions:
+            if not isinstance(item, dict):
+                raise RoomError(400, 'Invalid condition')
+            cid = item.get('id')
+            stance = item.get('stance')
+            if not isinstance(cid, str) or cid not in valid_ids or stance not in ('need', 'refuse'):
+                raise RoomError(400, 'Invalid condition')
+            if not any(pair[0] == cid for pair in out):
+                out.append((cid, str(stance)))
+        return out
+
+    def _report_outcome(self, state: RoomState) -> None:
+        if self.config.mode == 'mistletoe':
+            outcome = decide_mistletoe(
+                YesNoOffer(bool(state.a.answer)), YesNoOffer(bool(state.b.answer))
+            )
+        else:
+            payer_role = MODES[self.config.mode].payer_role
+            payer_side = 'a' if payer_role == self.config.a_role else 'b'
+            payer = state.a if payer_side == 'a' else state.b
+            receiver = state.b if payer_side == 'a' else state.a
+            outcome = decide_money(
+                MoneyOffer(int(payer.amount or 0), tuple(payer.conditions)),
+                MoneyOffer(int(receiver.amount or 0), tuple(receiver.conditions)),
+            )
+        body = json.dumps(
+            {'room': self.config.room_id, 'outcome': outcome}, separators=(',', ':')
+        ).encode('utf-8')
+        self.send_verdict(body, sign_body(body, self.config.room_key))
