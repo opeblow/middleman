@@ -61,6 +61,7 @@ class DeskService:
         spec = MODES[mode]
         if role not in spec.roles:
             raise ServiceError(400, 'Unknown role')
+        b_role = spec.roles[1] if role == spec.roles[0] else spec.roles[0]
         if self.repo.active_count() >= 2:
             raise ServiceError(429, 'Both rooms are busy. Try again soon.')
 
@@ -89,7 +90,7 @@ class DeskService:
         self.repo.insert(row)
         try:
             url = self.adapters.sprites.create_room(sprite_name)
-            self._write_room_files(sprite_name, room_id, room_key.hex(), mode, role)
+            self._write_room_files(sprite_name, room_id, room_key.hex(), mode, role, b_role)
             env = {
                 'ROOM_ID': room_id,
                 'ROOM_KEY': room_key.hex(),
@@ -118,12 +119,18 @@ class DeskService:
             raise
 
     def _write_room_files(
-        self, sprite_name: str, room_id: str, room_key_hex: str, mode: str, a_role: str
+        self, sprite_name: str, room_id: str, room_key_hex: str, mode: str, a_role: str, b_role: str
     ) -> None:
         for path, data in room_files().items():
             self.adapters.sprites.write_file(sprite_name, path, data)
         config_bytes = json.dumps(
-            {'room_id': room_id, 'room_key': room_key_hex, 'mode': mode, 'a_role': a_role},
+            {
+                'room_id': room_id,
+                'room_key': room_key_hex,
+                'mode': mode,
+                'a_role': a_role,
+                'b_role': b_role,
+            },
             separators=(',', ':'),
         ).encode('utf-8')
         self.adapters.sprites.write_file(

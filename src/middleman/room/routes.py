@@ -32,19 +32,21 @@ input,button{font:inherit}input[type=text],input[type=number]{border:1px solid v
 #msg{min-height:24px;color:var(--body);margin-top:16px}
 </style>
 <body>
-<p class="k">Step 1 of 3</p><h1>Say your number.<br>Only the middle<br><span style="color:var(--muted)">hears it.</span></h1>
-<p>Speak or type your limit. Nothing is sealed until you press <b>Seal it</b>.</p>
+<p class="k">Step 1 of 3</p><h1 id="headline">Say your number.<br>Only the middle<br><span style="color:var(--muted)">hears it.</span></h1>
+<p id="intro">Speak or type your limit. Nothing is sealed until you press <b>Seal it</b>.</p>
 <input id="ticket" type="hidden" value="__TICKET__">
 <div class="row"><button class="pill" id="speak" type="button">Hold to speak</button>
 <input id="audio" type="text" placeholder="Or type: 850,000" aria-label="Your limit">
 <button class="pill" id="hear" type="button">Check what was heard</button></div>
-<div class="row"><input id="amount" type="number" min="1" placeholder="Amount in naira" aria-label="Amount in naira"></div>
+__AMOUNT_FIELD__
+__MISTLETOE_FIELD__
 <div id="conditions"></div>
 <div class="row"><button class="pill" id="seal" type="button">Seal it</button></div>
 <p id="msg" aria-live="polite"></p>
 <script>
 const ticket = document.getElementById('ticket').value;
 const mode = __MODE_JSON__;
+const isMistletoe = __MISTLETOE_JSON__;
 // Resolve the API base from this page so it works both when the room is mounted
 // at /r/{name}/ (local) and at the Sprite root / (deployed). A leading slash
 // would break the mounted case; a trailing-slash base handles both.
@@ -63,13 +65,25 @@ function renderConditions(suggested){
   }
 }
 renderConditions([]);
+const moneyRow = document.getElementById('amountRow');
+const mistletoeBox = document.getElementById('mistletoe');
+if (isMistletoe) {
+  if (moneyRow) moneyRow.style.display = 'none';
+  if (mistletoeBox) mistletoeBox.style.display = 'block';
+} else {
+  if (moneyRow) moneyRow.style.display = 'block';
+  if (mistletoeBox) mistletoeBox.style.display = 'none';
+}
+let mistletoeAnswer = null;
+document.getElementById('yes').onclick = () => { mistletoeAnswer = true; document.getElementById('yes').style.borderColor = '#0C0D10'; document.getElementById('no').style.borderColor = ''; };
+document.getElementById('no').onclick = () => { mistletoeAnswer = false; document.getElementById('no').style.borderColor = '#0C0D10'; document.getElementById('yes').style.borderColor = ''; };
 document.getElementById('hear').onclick = async () => {
   const audio = document.getElementById('audio').value;
   const resp = await fetch(API_BASE + 'api/hear',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket,audio})});
   const data = await resp.json();
   if(!resp.ok){ setMsg(data.message||'Could not hear that'); return; }
   setMsg('Heard: '+data.transcript);
-  if(data.amount) document.getElementById('amount').value = data.amount;
+  if (!isMistletoe && data.amount) document.getElementById('amount').value = data.amount;
   else setMsg('Heard: '+data.transcript+' - please type the amount');
   renderConditions(data.conditions||[]);
 };
@@ -92,16 +106,22 @@ document.getElementById('speak').onclick = async () => {
       const data = await resp.json();
       if (!resp.ok) { setMsg(data.message||'Could not hear that'); return; }
       setMsg('Heard: '+data.transcript);
-      if (data.amount) document.getElementById('amount').value = data.amount;
+      if (!isMistletoe && data.amount) document.getElementById('amount').value = data.amount;
       renderConditions(data.conditions||[]);
     };
   } catch (e) { setMsg('Microphone blocked; type your limit instead.'); }
 };
 document.getElementById('seal').onclick = async () => {
-  const amountVal = document.getElementById('amount').value;
   const conditions = [...document.querySelectorAll('#conditions .cond')].filter(w=>w.querySelector('input').checked)
     .map(w=>({id:w.querySelector('input').value,stance:w.querySelector('select').value}));
-  const body = {ticket, conditions, amount: amountVal?Number(amountVal):null, answer: mode==='mistletoe'?true:null};
+  let body;
+  if (isMistletoe) {
+    if (mistletoeAnswer === null) { setMsg('Choose yes or no before sealing.'); return; }
+    body = {ticket, conditions, answer: mistletoeAnswer};
+  } else {
+        const amountVal = document.getElementById('amount').value;
+        body = {ticket, conditions, amount: amountVal ? +amountVal : null, answer: null};
+  }
   const resp = await fetch(API_BASE + 'api/seal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const data = await resp.json();
   setMsg(resp.ok ? 'Sealed. Your room is deciding.' : (data.message||'Could not seal'));
@@ -162,11 +182,43 @@ def make_handler(
             service = self._service(name)
             ticket = escape(query.get('t', ''))
             mode = service.config.mode
+            mistletoe = mode == 'mistletoe'
             conds = [{'id': c.id, 'label': c.label} for c in conditions_for(mode)]
+            headline = (
+                'Do you like them?<br>Only the middle<br><span style="color:var(--muted)">hears it.</span>'
+                if mistletoe
+                else 'Say your number.<br>Only the middle<br><span style="color:var(--muted)">hears it.</span>'
+            )
+            intro = (
+                'Pick yes or no. Nothing is sealed until you press <b>Seal it</b>.'
+                if mistletoe
+                else 'Speak or type your limit. Nothing is sealed until you press <b>Seal it</b>.'
+            )
+            amount_field = (
+                ''
+                if mistletoe
+                else (
+                    '<div class="row" id="amountRow"><input id="amount" type="number" min="1" '
+                    'placeholder="Amount in naira" aria-label="Amount in naira"></div>'
+                )
+            )
+            mistletoe_field = (
+                '<div id="mistletoe"><div class="row"><button class="pill" id="yes" type="button">Yes</button> '
+                '<button class="pill" id="no" type="button">No</button></div></div>'
+                if mistletoe
+                else '<div id="mistletoe" style="display:none"><div class="row">'
+                '<button class="pill" id="yes" type="button">Yes</button> <button class="pill" id="no" type="button">No</button>'
+                '</div></div>'
+            )
             page = (
                 _ENTRY_HTML.replace('__TICKET__', ticket)
                 .replace('__MODE_JSON__', json.dumps(mode))
+                .replace('__MISTLETOE_JSON__', json.dumps(mistletoe))
                 .replace('__CONDITIONS_JSON__', json.dumps(conds))
+                .replace('__AMOUNT_FIELD__', amount_field)
+                .replace('__MISTLETOE_FIELD__', mistletoe_field)
+                .replace('<h1 id="headline">Say your number.', f'<h1 id="headline">{headline}')
+                .replace('<p id="intro">Speak or type your limit.', f'<p id="intro">{intro}')
             )
             send_html(self, 200, page)
 

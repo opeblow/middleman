@@ -37,6 +37,7 @@ class RoomConfig:
     room_key: bytes
     mode: Mode
     a_role: str
+    b_role: str
 
 
 class RoomService:
@@ -64,9 +65,22 @@ class RoomService:
         return ticket
 
     def _side(self, state: RoomState, ticket: Ticket) -> tuple[str, SideState]:
-        if ticket.role == self.config.a_role:
+        if self.config.a_role != self.config.b_role:
+            if ticket.role == self.config.a_role:
+                return 'a', state.a
+            return 'b', state.b
+        # Roles identical (mistletoe): assign side by user, first-come first-served
+        if state.a.user == ticket.user:
             return 'a', state.a
-        return 'b', state.b
+        if state.b.user == ticket.user:
+            return 'b', state.b
+        if not state.a.sealed:
+            state.a.user = ticket.user
+            return 'a', state.a
+        if not state.b.sealed:
+            state.b.user = ticket.user
+            return 'b', state.b
+        raise RoomError(409, 'Room is full')
 
     def hear(self, token: str, audio: bytes) -> dict[str, object]:
         ticket = self._ticket(token)

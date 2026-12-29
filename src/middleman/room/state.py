@@ -16,6 +16,7 @@ class SideState:
     sealed: bool = False
     amount: int | None = None
     answer: bool | None = None
+    user: str | None = None
     conditions: list[tuple[str, Stance]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, object]:
@@ -23,6 +24,7 @@ class SideState:
             'sealed': self.sealed,
             'amount': self.amount,
             'answer': self.answer,
+            'user': self.user,
             'conditions': [[cid, stance] for cid, stance in self.conditions],
         }
 
@@ -42,10 +44,12 @@ class SideState:
                     pairs.append((item[0], cast(Stance, item[1])))
         amount = data.get('amount')
         answer = data.get('answer')
+        user = data.get('user')
         return cls(
             sealed=bool(data.get('sealed', False)),
             amount=amount if isinstance(amount, int) else None,
             answer=answer if isinstance(answer, bool) else None,
+            user=user if isinstance(user, str) else None,
             conditions=pairs,
         )
 

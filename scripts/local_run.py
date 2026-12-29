@@ -50,6 +50,7 @@ class LocalSpritesAdapter(FakeSpritesAdapter):
             room_key=bytes.fromhex(env['ROOM_KEY']),
             mode=env['MODE'],
             a_role=str(data.get('a_role', '')),
+            b_role=str(data.get('b_role', '')),
         )
 
         def send_verdict(body: bytes, signature: str) -> None:

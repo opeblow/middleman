@@ -59,6 +59,7 @@ def load_config() -> RoomConfig:
     key_hex = data.get('room_key') or os.environ.get('ROOM_KEY', '')
     mode = data.get('mode') or os.environ.get('MODE', 'rent')
     a_role = data.get('a_role') or os.environ.get('A_ROLE', '')
+    b_role = data.get('b_role') or os.environ.get('B_ROLE', '')
     if not room_id or not key_hex or not a_role:
         raise RuntimeError('room config missing room_id, room_key or a_role')
     return RoomConfig(
@@ -66,6 +67,7 @@ def load_config() -> RoomConfig:
         room_key=bytes.fromhex(key_hex),
         mode=mode,  # type: ignore[arg-type]
         a_role=a_role,
+        b_role=b_role,
     )
 
 
