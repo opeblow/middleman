@@ -9,9 +9,9 @@ import sys
 
 
 def main() -> int:
-    print("deploy_desk.py: not yet implemented (M4/M5).")
+    print('deploy_desk.py: not yet implemented (M4/M5).')
     return 0
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     sys.exit(main())
