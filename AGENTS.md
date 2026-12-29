@@ -9,20 +9,22 @@ The Middleman is a Fly.io Hack-mas 2026 entry: two parties seal private limits i
 - WorkOS AuthKit (PKCE, no client secret), Deepgram (STT/TTS), Pinecone Starter, Box, Sprites API
 
 ## Folder map
-```
-docs/            PRD.md, SETUP.md, ARCHITECTURE.md, TASKS.md, DEMO.md, SUBMISSION.md, decisions/
-src/middleman/
-  __init__.py
-  domain/        pure logic: amounts, rules, conditions, state machine (imports nothing else)
-  security/      tickets, signatures, sessions, CSRF
-  adapters/      one file each: sprites, box, deepgram, pinecone, workos
-  desk/          server, routes, services, repository (SQLite) — mm-desk, long-lived
-  room/          server, routes, services, state store — mm-room-<id>, disposable
-  web/           templates/, static/css/, static/js/, static/assets/, static/fonts/
-tests/           unit/, integration/, e2e/, fakes/
-scripts/         tasks.py (run/test/lint/deploy), deploy_desk.py, seed_pinecone.py, destroy_rooms.py
-spikes/          throwaway, never imported by src
-design-kit/      read-only reference
+```text
+middleman/
+├── docs/                        PRD.md, SETUP.md, ARCHITECTURE.md, TASKS.md, DEMO.md, SUBMISSION.md, decisions/
+├── src/middleman/
+│   ├── __init__.py
+│   ├── domain/                  pure logic: amounts, rules, conditions, state machine (imports nothing else)
+│   ├── security/                tickets, signatures, sessions, CSRF
+│   ├── adapters/                one file each: sprites, box, deepgram, pinecone, workos
+│   ├── desk/                    server, routes, services, repository (SQLite) — mm-desk, long-lived
+│   ├── room/                    server, routes, services, state store — mm-room-<id>, disposable
+│   └── web/                     templates/, static/css/, static/js/, static/assets/, static/fonts/
+├── tests/                       unit/, integration/, e2e/, fakes/
+├── scripts/                     tasks.py (run/test/lint/deploy), deploy_desk.py, seed_pinecone.py, destroy_rooms.py
+├── spikes/                      throwaway, never imported by src
+├── design-kit/                  read-only reference
+└── assets/                      README logo and favicon
 ```
 
 ## Commands (scripts/tasks.py)
