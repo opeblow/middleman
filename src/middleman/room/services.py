@@ -7,7 +7,14 @@ from dataclasses import dataclass
 from middleman.adapters.base import DeepgramAdapter, PineconeAdapter
 from middleman.domain.amounts import AmountError, parse_amount
 from middleman.domain.conditions import MODES, condition_ids, suggest_conditions
-from middleman.domain.rules import Mode, MoneyOffer, YesNoOffer, decide_mistletoe, decide_money
+from middleman.domain.rules import (
+    Mode,
+    MoneyOffer,
+    Stance,
+    YesNoOffer,
+    decide_mistletoe,
+    decide_money,
+)
 from middleman.security.signatures import sign_body
 from middleman.security.tickets import Ticket, verify_ticket
 
@@ -121,13 +128,13 @@ class RoomService:
             self._report_outcome(state)
         return {'sealed': True}
 
-    def _validate_conditions(self, conditions: object) -> list[tuple[str, str]]:
+    def _validate_conditions(self, conditions: object) -> list[tuple[str, Stance]]:
         if conditions is None:
             return []
         if not isinstance(conditions, list) or len(conditions) > MAX_CONDITIONS:
             raise RoomError(400, 'Invalid conditions')
         valid_ids = condition_ids(self.config.mode)
-        out: list[tuple[str, str]] = []
+        out: list[tuple[str, Stance]] = []
         for item in conditions:
             if not isinstance(item, dict):
                 raise RoomError(400, 'Invalid condition')
@@ -136,7 +143,7 @@ class RoomService:
             if not isinstance(cid, str) or cid not in valid_ids or stance not in ('need', 'refuse'):
                 raise RoomError(400, 'Invalid condition')
             if not any(pair[0] == cid for pair in out):
-                out.append((cid, str(stance)))
+                out.append((cid, stance))
         return out
 
     def _report_outcome(self, state: RoomState) -> None:

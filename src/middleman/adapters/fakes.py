@@ -124,7 +124,7 @@ class FakeBoxAdapter:
 class FakeWorkOSAdapter:
     def __init__(self, desk_url: str = 'http://localhost:8765') -> None:
         self.desk_url = desk_url.rstrip('/')
-        self._pending: dict[str, str] = {}
+        self._pending: dict[str, tuple[str, str]] = {}
 
     def authorization_url(self, state: str, code_challenge: str, redirect_uri: str) -> str:
         self._pending[state] = ('fake-code-' + state, redirect_uri)

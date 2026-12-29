@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import secrets
+import urllib.parse
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
@@ -138,8 +139,10 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
                 if method == 'POST' and path == '/auth/logout':
                     user = self._user()
                     if user is not None:
-                        self._check_form_csrf(user, parse_query(self.path)[1])
-                    redirect(self, '/', {'Set-Cookie': clear_cookie_header(config.secure_cookies)})
+                        length = int(self.headers.get('Content-Length', '0') or '0')
+                        fields = parse_qs(self.rfile.read(length).decode('utf-8')) if length else {}
+                        self._check_form_csrf(user, fields)
+                    redirect(self, '/', {'Set-Cookie': clear_cookie_header(secure=config.secure_cookies)})
                     return
                 if method == 'GET' and path == '/create':
                     self._create_page()
@@ -273,8 +276,8 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
             invite = query.get('i', '')
             user = self._user()
             if user is None:
-                target = f'/r/{room_id}?i={escape(invite)}'
-                redirect(self, f'/auth/login?next={escape(target, quote=True)}')
+                target = f'/r/{room_id}?i={urllib.parse.quote(invite, safe="")}'
+                redirect(self, f'/auth/login?next={urllib.parse.quote(target, safe="")}')
                 return
             url = ctx.service.join(room_id, invite, user)
             redirect(self, url)

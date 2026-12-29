@@ -58,7 +58,7 @@ class DeskService:
     def create_room(self, mode: str, role: str, user: str) -> CreatedRoom:
         if mode not in MODES:
             raise ServiceError(400, 'Unknown mode')
-        spec = MODES[mode]  # type: ignore[index]
+        spec = MODES[mode]
         if role not in spec.roles:
             raise ServiceError(400, 'Unknown role')
         if self.repo.active_count() >= 2:

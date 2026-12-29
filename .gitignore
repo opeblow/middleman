@@ -43,3 +43,6 @@ test-results/
 design-kit/middleman-kit.zip
 middleman-kit.zip
 *.zip
+
+# Runtime data
+desk.db

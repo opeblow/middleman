@@ -6,7 +6,9 @@ import tempfile
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
+
+from middleman.domain.rules import Stance
 
 
 @dataclass
@@ -14,7 +16,7 @@ class SideState:
     sealed: bool = False
     amount: int | None = None
     answer: bool | None = None
-    conditions: list[tuple[str, str]] = field(default_factory=list)
+    conditions: list[tuple[str, Stance]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -27,7 +29,7 @@ class SideState:
     @classmethod
     def from_dict(cls, data: dict[str, object]) -> SideState:
         conds = data.get('conditions', [])
-        pairs: list[tuple[str, str]] = []
+        pairs: list[tuple[str, Stance]] = []
         if isinstance(conds, list):
             for item in conds:
                 if (
@@ -35,8 +37,9 @@ class SideState:
                     and len(item) == 2
                     and isinstance(item[0], str)
                     and isinstance(item[1], str)
+                    and item[1] in ('need', 'refuse')
                 ):
-                    pairs.append((item[0], item[1]))
+                    pairs.append((item[0], cast(Stance, item[1])))
         amount = data.get('amount')
         answer = data.get('answer')
         return cls(

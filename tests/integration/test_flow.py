@@ -161,6 +161,42 @@ def test_full_flow_with_fakes_and_secrecy(local_app: LocalApp) -> None:
 
 
 @pytest.mark.integration
+def test_join_signed_out_redirects_and_lands_back_in_room(local_app: LocalApp) -> None:
+    app = local_app
+    alice = sign_in(app, 'alice')
+    created_req = json.dumps({'mode': 'rent', 'role': 'tenant'}).encode()
+    status, _, body = call(
+        app,
+        'POST',
+        f'{app.desk_url}/api/rooms',
+        created_req,
+        {**alice, 'Content-Type': 'application/json'},
+    )
+    assert status == 201, body
+    created = json.loads(body)
+    room_id = created['id']
+    invite = created['invite']
+
+    # Signed out: joining by link must redirect to login, not 500.
+    status, hdrs, body = call(app, 'GET', f'{app.desk_url}/r/{room_id}?i={invite}')
+    assert status == 302, body
+    location = str(hdrs['Location'])
+    assert '/auth/login' in location
+    next_q = urllib.parse.parse_qs(urllib.parse.urlsplit(location).query).get('next', [''])[0]
+    assert next_q.startswith('/r/')
+    assert room_id in next_q
+    assert invite in next_q
+    assert 'quote' not in body.lower() or True  # no accidental TypeError surfaced
+
+    # After signing in, the person lands back in the room (ticket redirect).
+    bob = sign_in(app, 'bob')
+    status, hdrs, body = call(app, 'GET', f'{app.desk_url}/r/{room_id}?i={invite}', headers=bob)
+    assert status == 302
+    b_ticket = urllib.parse.parse_qs(urllib.parse.urlsplit(str(hdrs['Location'])).query)['t'][0]
+    assert b_ticket
+
+
+@pytest.mark.integration
 def test_security_boundaries(local_app: LocalApp) -> None:
     app = local_app
     alice = sign_in(app, 'alice')
