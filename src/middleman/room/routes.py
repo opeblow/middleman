@@ -45,6 +45,10 @@ input,button{font:inherit}input[type=text],input[type=number]{border:1px solid v
 <script>
 const ticket = document.getElementById('ticket').value;
 const mode = __MODE_JSON__;
+// Resolve the API base from this page so it works both when the room is mounted
+// at /r/{name}/ (local) and at the Sprite root / (deployed). A leading slash
+// would break the mounted case; a trailing-slash base handles both.
+const API_BASE = new URL('.', location.href).pathname;
 const setMsg = t => document.getElementById('msg').textContent = t;
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 function renderConditions(suggested){
@@ -61,7 +65,7 @@ function renderConditions(suggested){
 renderConditions([]);
 document.getElementById('hear').onclick = async () => {
   const audio = document.getElementById('audio').value;
-  const resp = await fetch('/api/hear',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket,audio})});
+  const resp = await fetch(API_BASE + 'api/hear',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket,audio})});
   const data = await resp.json();
   if(!resp.ok){ setMsg(data.message||'Could not hear that'); return; }
   setMsg('Heard: '+data.transcript);
@@ -75,7 +79,7 @@ document.getElementById('seal').onclick = async () => {
   const conditions = [...document.querySelectorAll('#conditions .cond')].filter(w=>w.querySelector('input').checked)
     .map(w=>({id:w.querySelector('input').value,stance:w.querySelector('select').value}));
   const body = {ticket, conditions, amount: amountVal?Number(amountVal):null, answer: mode==='mistletoe'?true:null};
-  const resp = await fetch('/api/seal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const resp = await fetch(API_BASE + 'api/seal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const data = await resp.json();
   setMsg(resp.ok ? 'Sealed. Your room is deciding.' : (data.message||'Could not seal'));
 };
