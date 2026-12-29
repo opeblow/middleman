@@ -87,7 +87,9 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
 
         def _template(self, name: str, *, script: str = '') -> str:
             text = (_WEB / name).read_text(encoding='utf-8')
-            return text.replace('</html>', script + '</html>') if script else text
+            if script and script not in text:
+                return text.replace('</html>', script + '</html>')
+            return text
 
         def _dispatch(self, method: str) -> None:
             try:
