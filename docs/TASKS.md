@@ -31,15 +31,15 @@ Checkboxes with an acceptance test for each. Update as work progresses.
 
 ## M1 — domain and security code, test-first
 
-- [ ] domain/amounts.py: parse integers in naira (30+ cases), range 1–10^12, no floats
+- [x] domain/amounts.py: parse integers in naira (30+ cases), range 1–10^12, no floats
   - Acceptance: tests/unit/test_amounts.py passes all cases
-- [ ] domain/rules.py: pure overlap/conflict/outcome function
+- [x] domain/rules.py: pure overlap/conflict/outcome function
   - Acceptance: tests/unit/test_rules.py passes (equal limits overlap, no reasons)
-- [ ] domain/conditions.py: fixed list per mode with id/label/phrases/stance
+- [x] domain/conditions.py: fixed list per mode with id/label/phrases/stance
   - Acceptance: tests/unit/test_conditions.py passes
-- [ ] security/tickets.py: base64url(json) . HMAC_SHA256, expiry, single use, tamper detection
-  - Acceptance: tests/unit/test_tickets.py passes (expiry and tampering)
-- [ ] security/signatures.py + sessions + CSRF
+- [x] security/tickets.py: base64url(json) . HMAC_SHA256, expiry, single use, tamper detection
+  - Acceptance: tests/unit/test_security.py passes (expiry and tampering)
+- [x] security/signatures.py + sessions + CSRF
   - Acceptance: tests/unit/test_security.py passes
 
 ## M2 — designed screens, passing test_visual.py
@@ -53,11 +53,11 @@ Checkboxes with an acceptance test for each. Update as work progresses.
 
 ## M3 — desk and room with typed input, running locally against fakes
 
-- [ ] adapters/ fakes for sprites, box, deepgram, pinecone, workos
+- [x] adapters/ fakes for sprites, box, deepgram, pinecone, workos
   - Acceptance: tests/fakes/ usable by unit and integration tests
-- [ ] desk/server.py, desk/routes.py, desk/services.py, desk/repository.py
-- [ ] room/server.py, room/routes.py, room/services.py, room/state.py
-- [ ] Integration: create → seal A → seal B → verdict → destroy with fakes
+- [x] desk/server.py, desk/routes.py, desk/services.py, desk/repository.py
+- [x] room/server.py, room/routes.py, room/services.py, room/state.py
+- [x] Integration: create → seal A → seal B → verdict → destroy with fakes
   - Acceptance: tests/integration/test_flow.py passes; secrecy test (amounts absent from desk DB/logs/receipt/responses)
 
 ## M4 — room lifecycle on real Sprites, including destroy and 404 check
