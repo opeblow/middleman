@@ -9,9 +9,9 @@ import sys
 
 
 def main() -> int:
-    print("seed_pinecone.py: not yet implemented (M6).")
+    print('seed_pinecone.py: not yet implemented (M6).')
     return 0
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     sys.exit(main())
