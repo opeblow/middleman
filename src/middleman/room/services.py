@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from middleman.adapters.base import DeepgramAdapter, PineconeAdapter
 from middleman.domain.amounts import AmountError, parse_amount
-from middleman.domain.conditions import MODES, condition_ids, suggest_conditions
+from middleman.domain.conditions import MODES, condition_ids, conditions_for, suggest_conditions
 from middleman.domain.rules import (
     Mode,
     MoneyOffer,
@@ -22,6 +22,7 @@ from .state import RoomState, SideState, StateStore
 
 MAX_HEAR_CALLS = 5
 MAX_CONDITIONS = 5
+MAX_TYPED_CALLS = 5
 
 
 class RoomError(Exception):
@@ -99,6 +100,30 @@ class RoomService:
         self.store.save(state)
         return {
             'transcript': transcript,
+            'amount': amount,
+            'conditions': conditions,
+        }
+
+    def typed(self, token: str, text: str) -> dict[str, object]:
+        ticket = self._ticket(token)
+        state = self.store.load()
+        side, _ = self._side(state, ticket)
+        if state.typed_calls.get(side, 0) >= MAX_TYPED_CALLS:
+            raise RoomError(429, 'Too many typed requests')
+        conditions: list[str] = []
+        try:
+            matches = self.pinecone.suggest(self.config.mode, text)
+            conditions = suggest_conditions(self.config.mode, matches)
+        except Exception:
+            conditions = [c.id for c in conditions_for(self.config.mode)]
+        try:
+            amount: int | None = parse_amount(text)
+        except AmountError:
+            amount = None
+        state.typed_calls[side] = state.typed_calls.get(side, 0) + 1
+        self.store.save(state)
+        return {
+            'transcript': text,
             'amount': amount,
             'conditions': conditions,
         }

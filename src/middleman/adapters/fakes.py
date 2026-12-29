@@ -83,8 +83,10 @@ class FakeDeepgramAdapter:
     def __init__(self, transcripts: dict[bytes, str] | None = None) -> None:
         self.transcripts = transcripts or {}
         self.speak_calls: list[str] = []
+        self.listen_calls: list[tuple[bytes, str | None]] = []
 
     def listen(self, audio: bytes, content_type: str | None = None) -> str:
+        self.listen_calls.append((audio, content_type))
         if audio in self.transcripts:
             return self.transcripts[audio]
         return audio.decode('utf-8', errors='replace').strip()
@@ -97,7 +99,12 @@ class FakeDeepgramAdapter:
 class FakePineconeAdapter:
     """Matches the fixed condition phrase list locally; stores nothing."""
 
+    def __init__(self) -> None:
+        self.fail = False
+
     def suggest(self, mode: Mode, text: str) -> list[tuple[str, float]]:
+        if self.fail:
+            raise AdapterError('pinecone down')
         lower = text.lower()
         out: list[tuple[str, float]] = []
         for cond in conditions_for(mode):

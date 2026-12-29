@@ -60,6 +60,7 @@ class RoomState:
     b: SideState = field(default_factory=SideState)
     used_nonces: list[str] = field(default_factory=list)
     hear_calls: dict[str, int] = field(default_factory=lambda: {'a': 0, 'b': 0})
+    typed_calls: dict[str, int] = field(default_factory=lambda: {'a': 0, 'b': 0})
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -67,6 +68,7 @@ class RoomState:
             'b': self.b.to_dict(),
             'used_nonces': list(self.used_nonces),
             'hear_calls': dict(self.hear_calls),
+            'typed_calls': dict(self.typed_calls),
         }
 
     @classmethod
@@ -75,6 +77,7 @@ class RoomState:
         b_raw = data.get('b')
         nonces = data.get('used_nonces', [])
         calls = data.get('hear_calls', {})
+        typed = data.get('typed_calls', {})
         return cls(
             a=SideState.from_dict(a_raw) if isinstance(a_raw, dict) else SideState(),
             b=SideState.from_dict(b_raw) if isinstance(b_raw, dict) else SideState(),
@@ -85,6 +88,11 @@ class RoomState:
                 k: int(v) for k, v in calls.items() if isinstance(k, str) and isinstance(v, int)
             }
             if isinstance(calls, dict)
+            else {'a': 0, 'b': 0},
+            typed_calls={
+                k: int(v) for k, v in typed.items() if isinstance(k, str) and isinstance(v, int)
+            }
+            if isinstance(typed, dict)
             else {'a': 0, 'b': 0},
         )
 

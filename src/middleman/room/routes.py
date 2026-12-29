@@ -79,7 +79,7 @@ document.getElementById('yes').onclick = () => { mistletoeAnswer = true; documen
 document.getElementById('no').onclick = () => { mistletoeAnswer = false; document.getElementById('no').style.borderColor = '#0C0D10'; document.getElementById('yes').style.borderColor = ''; };
 document.getElementById('hear').onclick = async () => {
   const audio = document.getElementById('audio').value;
-  const resp = await fetch(API_BASE + 'api/hear',{method:'POST',headers:{'Content-Type':'text/plain','X-Ticket':ticket},body:audio});
+  const resp = await fetch(API_BASE + 'api/type',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket,text:audio})});
   const data = await resp.json();
   if(!resp.ok){ setMsg(data.message||'Could not hear that'); return; }
   setMsg('Heard: '+data.transcript);
@@ -173,6 +173,9 @@ def make_handler(
                 if method == 'POST' and path.endswith('/api/seal'):
                     self._seal(name)
                     return
+                if method == 'POST' and path.endswith('/api/type'):
+                    self._type(name)
+                    return
                 send_json(self, 404, {'message': 'Not found'})
             except HttpError as exc:
                 send_json(self, exc.status, {'message': exc.message})
@@ -243,6 +246,15 @@ def make_handler(
             data = self.rfile.read(length) if length else b''
             content_type = self.headers.get('Content-Type', 'application/octet-stream')
             send_json(self, 200, service.hear(ticket, data, content_type))
+
+        def _type(self, name: str) -> None:
+            service = self._service(name)
+            data = read_json(self)
+            ticket = data.get('ticket')
+            text = data.get('text')
+            if not isinstance(ticket, str) or not isinstance(text, str):
+                raise HttpError(400, 'ticket and text required')
+            send_json(self, 200, service.typed(ticket, text))
 
         def _seal(self, name: str) -> None:
             service = self._service(name)

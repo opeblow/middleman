@@ -1,0 +1,122 @@
+from __future__ import annotations
+
+import json
+import urllib.parse
+
+from .conftest import LocalApp
+from .test_flow import call, sign_in
+
+
+def _ticket(app: LocalApp, headers: dict[str, str], room_id: str) -> str:
+    status, hdrs, _ = call(
+        app, 'GET', f'{app.desk_url}/api/rooms/{room_id}/ticket', headers=headers
+    )
+    assert status == 302
+    return urllib.parse.parse_qs(urllib.parse.urlsplit(str(hdrs['Location'])).query)['t'][0]
+
+
+def test_typed_input_does_not_call_deepgram(
+    local_app: LocalApp,
+) -> None:
+    app = local_app
+    alice = sign_in(app, 'alice')
+    status, _, body = call(
+        app,
+        'POST',
+        f'{app.desk_url}/api/rooms',
+        json.dumps({'mode': 'rent', 'role': 'tenant'}).encode(),
+        {**alice, 'Content-Type': 'application/json'},
+    )
+    assert status == 201, body
+    created = json.loads(body)
+    room_id, sprite_url = created['id'], created['sprite_url']
+
+    ticket = _ticket(app, alice, room_id)
+    before = list(app.bundle.deepgram.listen_calls)
+
+    body = json.dumps({'ticket': ticket, 'text': '850,000 a year, pets allowed'}).encode()
+    status, _, resp = call(
+        app,
+        'POST',
+        f'{sprite_url}api/type',
+        body,
+        {'Content-Type': 'application/json'},
+    )
+    assert status == 200, resp
+    data = json.loads(resp)
+    assert data['transcript'] == '850,000 a year, pets allowed'
+    assert data['amount'] == 850000
+    assert 'pets' in data['conditions']
+    # Deepgram listen was never called for typed input.
+    assert list(app.bundle.deepgram.listen_calls) == before
+
+
+def test_typed_pinecone_failure_returns_full_condition_list(
+    local_app: LocalApp,
+) -> None:
+    app = local_app
+    alice = sign_in(app, 'alice')
+    status, _, body = call(
+        app,
+        'POST',
+        f'{app.desk_url}/api/rooms',
+        json.dumps({'mode': 'rent', 'role': 'tenant'}).encode(),
+        {**alice, 'Content-Type': 'application/json'},
+    )
+    assert status == 201, body
+    created = json.loads(body)
+    room_id, sprite_url = created['id'], created['sprite_url']
+
+    ticket = _ticket(app, alice, room_id)
+    app.bundle.pinecone.fail = True
+
+    body = json.dumps({'ticket': ticket, 'text': '850,000 a year'}).encode()
+    status, _, resp = call(
+        app,
+        'POST',
+        f'{sprite_url}api/type',
+        body,
+        {'Content-Type': 'application/json'},
+    )
+    assert status == 200, resp
+    data = json.loads(resp)
+    assert data['transcript'] == '850,000 a year'
+    assert data['amount'] == 850000
+    # Full condition list returned when Pinecone fails.
+    assert len(data['conditions']) == 20
+
+
+def test_typed_count_limit(local_app: LocalApp) -> None:
+    app = local_app
+    alice = sign_in(app, 'alice')
+    status, _, body = call(
+        app,
+        'POST',
+        f'{app.desk_url}/api/rooms',
+        json.dumps({'mode': 'rent', 'role': 'tenant'}).encode(),
+        {**alice, 'Content-Type': 'application/json'},
+    )
+    assert status == 201, body
+    created = json.loads(body)
+    room_id, sprite_url = created['id'], created['sprite_url']
+
+    ticket = _ticket(app, alice, room_id)
+    for _ in range(5):
+        body = json.dumps({'ticket': ticket, 'text': '850,000'}).encode()
+        status, _, _ = call(
+            app,
+            'POST',
+            f'{sprite_url}api/type',
+            body,
+            {'Content-Type': 'application/json'},
+        )
+        assert status == 200
+    body = json.dumps({'ticket': ticket, 'text': '850,000'}).encode()
+    status, _, _ = call(
+        app,
+        'POST',
+        f'{sprite_url}api/type',
+        body,
+        {'Content-Type': 'application/json'},
+    )
+    assert status == 429
