@@ -207,6 +207,7 @@ def test_room_env_receives_pinecone_text_field(local_app: LocalApp) -> None:
         'DESK_URL': app.desk_url,
         'MODE': 'rent',
         'DEEPGRAM_GATEWAY': '',
-        'PINECONE_GATEWAY': '',
-        'PINECONE_TEXT_FIELD': 'text',
-    }
+            'PINECONE_GATEWAY': '',
+            'PINECONE_TEXT_FIELD': 'text',
+            'PYTHONUNBUFFERED': '1',
+        }
