@@ -71,7 +71,7 @@ Status below distinguishes local evidence from live service evidence. Passing fa
 |---|---|---|
 | Domain matching and Mistletoe yes/no outcomes | Tested locally | Unit and integration tests use deterministic data. |
 | Desk and room flow | Tested with fakes | Local tests exercise room creation, joining, sealing, result delivery, and secrecy checks. |
-| Audio upload and transcription adapter | Implemented; live unverified | No real Deepgram request has been made. |
+| Audio upload and transcription adapter | Implemented; live unverified | Sends raw bytes with their content type and requests Deepgram smart formatting; no real request has been made. |
 | WorkOS AuthKit adapter | Implemented; live unverified | No real sign-in has been completed against WorkOS. |
 | Pinecone suggestions | Not operational in real mode | Adapter intentionally reports its gateway contract as unverified. |
 | Box receipts | Implemented; live unverified | No real upload or read has been confirmed. |
@@ -80,9 +80,45 @@ Status below distinguishes local evidence from live service evidence. Passing fa
 
 ## Screenshots and demo
 
-- **App screenshots/GIF:** not yet captured from a running app. Add only real captures here.
+- **Running-app screenshots/GIF:** not yet captured. The images below are the approved UI references from `design-kit/assets`, not screenshots of the current runtime pages.
 - **Live application:** not deployed; link pending.
 - **Demo video:** not recorded; link pending.
+
+### Approved UI references
+
+The PNGs show still frames. Each linked WebP is the supplied animated companion for that screen. The corresponding WebP files are also bundled under `src/middleman/web/static/assets` and referenced by the current page templates. These design references do not prove that every runtime page matches the approved layouts or responsive specification pixel for pixel.
+
+#### Hero / landing
+
+The landing screen introduces the private-limit idea and invites one person to start. The sealed envelope is the visual for sending a secret into the temporary room.
+
+![Approved hero / landing UI reference](design-kit/assets/hero.png)
+
+[View the hero animation](design-kit/assets/hero.webp)
+
+#### Speak / enter
+
+The entry screen represents speaking or entering a private limit. The microphone object is the visual anchor for the hold-to-speak interaction.
+
+![Approved speak / enter UI reference](design-kit/assets/speak.png)
+
+[View the speak animation](design-kit/assets/speak.webp)
+
+#### Verdict
+
+The verdict screen represents two limits meeting at a single outcome. The interlocking rings are the visual for an overlap result.
+
+![Approved verdict UI reference](design-kit/assets/verdict.png)
+
+[View the verdict animation](design-kit/assets/verdict.webp)
+
+#### Gone / destroyed
+
+The final screen represents the temporary room's lifecycle ending after it has answered. The loose silver and gold cubes are the visual for the room dispersing.
+
+![Approved gone / destroyed UI reference](design-kit/assets/gone.png)
+
+[View the gone animation](design-kit/assets/gone.webp)
 
 ## How it works
 
@@ -121,7 +157,7 @@ The desk and room are separate processes in the intended deployment. The local r
 
 ### Room state and deletion
 
-The desk reserves at most two active room rows. A creator with an active room cannot create another. The invitation join path still needs stronger atomic concurrency handling. An active room is currently given a 30-minute expiry. Destruction failures and interrupted workflows still need durable reconciliation and retry work; the project does not claim exactly-once network delivery.
+The desk reserves at most two active room rows. A user who is already active in a room cannot create another or join a different room. Invitation validation and assignment of the second participant now happen in one SQLite transaction; the same participant can retry the invite idempotently. An active room is currently given a 30-minute expiry. Destruction failures and interrupted workflows still need durable reconciliation and retry work; the project does not claim exactly-once network delivery.
 
 ## Sponsor services
 
@@ -183,7 +219,9 @@ Browser tests are available through `python scripts/tasks.py e2e` when Playwrigh
 - The 2 MiB audio request cap and per-role hear/typed request caps.
 - All four Mistletoe Yes/No combinations in unit, integration, and browser tests.
 - Room capacity reservation under concurrent local creation attempts.
+- Concurrent invite claims permit one second participant; per-user room creation has a local rate cap.
 - Cancellation requires the creator's signed-in session and a valid CSRF token.
+- Receipt download can be retried after Box recovers; verdict reporting resumes from persisted seals after a room process restart.
 
 These tests do not prove provider compatibility, cloud access policy, or Sprite deletion on a live account.
 
@@ -236,11 +274,11 @@ See [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md). This project does n
 
 ### Security controls and limits
 
-The code uses signed session cookies, CSRF checks on desk writes, room-scoped tickets, and signed room-to-desk verdict callbacks. Audio is limited by the room request handler. These controls reduce specific risks but do not protect against a compromised host, a malicious infrastructure operator, unverified provider behavior, or every denial-of-service attack. The threat model in [SECURITY.md](SECURITY.md) lists known gaps.
+The code uses signed session cookies, CSRF checks on desk writes, room-scoped tickets, signed room-to-desk verdict callbacks, and SQLite transactions for room capacity and invitation joins. Responses include CSP, `nosniff`, `no-referrer`, and `frame-ancestors 'none'`; inline script and style remain allowed for current pages. Audio is capped by the room request handler. These controls reduce specific risks but do not protect against a compromised host, a malicious infrastructure operator, unverified provider behavior, or every denial-of-service attack. The threat model in [SECURITY.md](SECURITY.md) lists known gaps.
 
 ## Limitations and roadmap
 
-Known gaps include live provider verification, durable recovery for interrupted room operations, atomic invitation consumption and active-user checks during joining, retryable receipt delivery, and operational monitoring. Room creation capacity is reserved in a SQLite write transaction. The cancellation route has server-side session and CSRF checks, but its client flow still needs product review.
+Known gaps include live provider verification, durable recovery for interrupted room creation and destruction, per-IP and provider-usage controls, and operational monitoring. Room capacity reservation and invitation joining use SQLite write transactions; creation also has an in-process per-user rate cap. Receipt retry occurs when a participant retries the receipt request, not from a separate background worker. Login state and the creator's ability to retrieve an invitation are in memory; the UI gives a clear restart message when the invite cannot be recovered. Verdict reporting retries and resumes after a room process restart when both seals are persisted, but this is not a complete workflow journal.
 
 Planned work, subject to verification and available time:
 

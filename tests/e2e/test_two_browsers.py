@@ -89,6 +89,15 @@ def test_two_browsers_reach_verdict_and_destroyed(local_app: LocalApp) -> None:
     assert json.loads(body).get('destroyed') is True
 
 
+def test_reduced_motion_uses_png_still(local_app: LocalApp) -> None:
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page(reduced_motion='reduce')
+        page.goto(local_app.desk_url + '/')
+        expect(page.locator('#i')).to_have_attribute('src', '/static/assets/hero.png')
+        browser.close()
+
+
 @pytest.mark.parametrize(
     ('answer_a', 'answer_b', 'expected'),
     [
@@ -132,6 +141,7 @@ def test_mistletoe_browser_choices_are_explicit(
         page_b.goto(entry_b)
 
         assert page_a.locator('#amount').count() == 0
+        assert not page_a.locator('#limitInputRow').is_visible()
         assert 'naira' not in page_a.locator('body').inner_text().lower()
         page_a.get_by_role('button', name='Seal it').click()
         assert 'Choose yes or no' in page_a.locator('#msg').inner_text()

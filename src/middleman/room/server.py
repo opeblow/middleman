@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import os
-import time
 import urllib.request
 from collections.abc import Callable
 from http.server import ThreadingHTTPServer
@@ -19,21 +18,14 @@ from .state import StateStore
 def http_verdict_sender(desk_url: str, room_key: bytes) -> Callable[[bytes, str], None]:
     def send(body: bytes, signature: str) -> None:
         url = f'{desk_url.rstrip("/")}/api/verdict'
-        for attempt in range(3):
-            try:
-                req = urllib.request.Request(
-                    url,
-                    data=body,
-                    method='POST',
-                    headers={'Content-Type': 'application/json', 'X-Signature': signature},
-                )
-                with urllib.request.urlopen(req, timeout=10) as resp:
-                    resp.read()
-                    return
-            except Exception:
-                if attempt == 2:
-                    raise
-                time.sleep(0.2 * (attempt + 1))
+        req = urllib.request.Request(
+            url,
+            data=body,
+            method='POST',
+            headers={'Content-Type': 'application/json', 'X-Signature': signature},
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            resp.read()
 
     return send
 
@@ -81,6 +73,9 @@ def main() -> None:
         http_verdict_sender(desk_url, config.room_key),
         os.environ.get('STATE_PATH', str(Path(__file__).with_name('state.json'))),
     )
+    # If both seals were persisted before a room process restart, resume the
+    # signed verdict report instead of leaving the room idle until expiry.
+    service.report_if_ready()
     handler = make_handler(lambda _name: service, lambda _name: True)
     ThreadingHTTPServer(('0.0.0.0', int(os.environ.get('PORT', '8080'))), handler).serve_forever()
 

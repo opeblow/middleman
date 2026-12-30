@@ -14,9 +14,10 @@ This document describes the current prototype and its limitations. It is not a s
 
 - Session cookies are signed and configured with `HttpOnly` and `SameSite=Lax`; `Secure` is enabled in real mode.
 - Desk POST routes use CSRF validation. Room tickets are signed, have an expiry, and bind room, role, and user.
-- Invitations use random tokens and are stored as hashes in the database. Joining and invite consumption have not been proven atomic under concurrent requests.
+- Invitations use random tokens and are stored as hashes in the database. Invite validation and participant assignment run in a SQLite `BEGIN IMMEDIATE` transaction, with concurrent-join coverage in the integration suite.
 - The room enforces one seal per role and caps hear requests. Its in-process lock protects state-file read/modify/write operations, but it does not coordinate multiple room processes.
-- The desk checks party membership before exposing room status or receipts. Creation capacity is reserved in a SQLite `BEGIN IMMEDIATE` transaction. The creator's active-room check is atomic; joining still needs atomic active-user and single-consumer enforcement.
+- The desk checks party membership before exposing room status or receipts. Creation capacity and invite joins use SQLite `BEGIN IMMEDIATE` transactions. Joining is idempotent for the assigned participant and rejects a different participant or a user already active in another room.
+- HTTP responses include a Content Security Policy with `frame-ancestors 'none'`, `nosniff`, `no-referrer`, and `X-Frame-Options: DENY`. The policy permits inline script and style because some current pages use them; it is not a strict CSP.
 - Request bodies are not intentionally logged by the HTTP handlers. No independent log or telemetry audit has been completed.
 - The cancellation endpoint requires the creator's session and CSRF token.
 
@@ -24,8 +25,8 @@ This document describes the current prototype and its limitations. It is not a s
 
 - The real WorkOS, Sprites, Deepgram, Pinecone, and Box integrations have not been verified live. Pinecone's real adapter is explicitly unimplemented pending contract verification.
 - Login state is held in process memory, so pending logins are lost on restart and are not shared between desk instances.
-- Provider calls, callback retries, receipt retry, and destruction recovery need durable workflow handling. A failed receipt upload is currently swallowed and has no retry worker.
-- There are no general per-user or per-IP rate limits, abuse alerts, or production monitoring.
+- Provider calls, callback retries, and destruction recovery need durable workflow handling. Room verdict callbacks retry in process and retry on room startup when both seals were persisted; a receipt upload is retried when a participant requests the receipt again. Neither retry path is a durable queue.
+- Room creation has an in-process per-user rate cap. There are no general per-IP or provider-usage limits, abuse alerts, or production monitoring.
 - The application does not provide encryption at rest, an independently audited CSP, or protections against a compromised host/operator.
 - Legal and privacy compliance have not been assessed by qualified counsel.
 

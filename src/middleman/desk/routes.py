@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import secrets
+import time
 import urllib.parse
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler
@@ -42,7 +43,7 @@ class DeskContext:
     config: Config
     adapters: AdapterBundle
     service: DeskService
-    oauth: dict[str, tuple[str, str]] = field(default_factory=dict)
+    oauth: dict[str, tuple[str, str, int]] = field(default_factory=dict)
     rooms_by_id: dict[str, str] = field(default_factory=dict)
 
 
@@ -117,6 +118,7 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
                         return
                     suffix = target.suffix.lower()
                     mime = {
+                        '.js': 'application/javascript; charset=utf-8',
                         '.css': 'text/css; charset=utf-8',
                         '.png': 'image/png',
                         '.webp': 'image/webp',
@@ -184,10 +186,14 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
         def _login(self, query: dict[str, str]) -> None:
             verifier, challenge = pkce_pair()
             state = secrets.token_urlsafe(24)
+            now = int(time.time())
+            for old_state, pending in tuple(ctx.oauth.items()):
+                if now - pending[2] > 600:
+                    ctx.oauth.pop(old_state, None)
             nxt = query.get('next', '/')
             if not nxt.startswith('/') or nxt.startswith('//'):
                 nxt = '/'
-            ctx.oauth[state] = (verifier, nxt)
+            ctx.oauth[state] = (verifier, nxt, now)
             url = ctx.adapters.workos.authorization_url(
                 state, challenge, f'{config.desk_url}/auth/callback'
             )
@@ -198,8 +204,10 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
             code = query.get('code', '')
             pending = ctx.oauth.pop(state, None)
             if pending is None or not code:
-                raise HttpError(400, 'Bad OAuth state')
-            verifier, nxt = pending
+                raise HttpError(400, 'Login state expired or invalid. Please sign in again.')
+            verifier, nxt, created_at = pending
+            if int(time.time()) - created_at > 600:
+                raise HttpError(400, 'Login state expired. Please sign in again.')
             user = ctx.adapters.workos.exchange_code(
                 code, verifier, f'{config.desk_url}/auth/callback'
             )
@@ -228,8 +236,10 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
             user = fields.get('user', [''])[0].strip()
             pending = ctx.oauth.pop(state, None)
             if pending is None or not user:
-                raise HttpError(400, 'Bad local sign-in')
-            _, nxt = pending
+                raise HttpError(400, 'Local login state expired or invalid. Please start again.')
+            _, nxt, created_at = pending
+            if int(time.time()) - created_at > 600:
+                raise HttpError(400, 'Local login state expired. Please start again.')
             token = sign_session(user, config.secret)
             redirect(self, nxt, {'Set-Cookie': cookie_header(token, secure=config.secure_cookies)})
 
@@ -293,7 +303,8 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
             redirect(self, url)
 
         def _room_page(self, room_id: str) -> None:
-            self._require_user()
+            user = self._require_user()
+            csrf = csrf_token(user, config.secret)
             page = (
                 '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
                 '<title>The Middleman - Your room</title><link rel="stylesheet" href="/static/css/tokens.css">'
@@ -304,21 +315,44 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
                 'p.k{color:var(--muted);font-size:14px}</style>'
                 '<p class="k" id="kicker">Step 0</p><h1 id="headline">Making your<br>computer.</h1>'
                 '<p id="body">Preparing a disposable room for your secret.</p>'
-                f'<div id="links"><a class="pill" href="/api/rooms/{escape(room_id)}/ticket">Open your room</a></div>'
+                f'<div id="links"><a class="pill" href="/api/rooms/{escape(room_id)}/ticket">Open your room</a> '
+                '<button class="pill" id="cancel" type="button">Cancel room</button></div>'
                 '<div id="invite"></div><p id="msg" aria-live="polite"></p><script>'
                 f'const rid={json.dumps(room_id)};'
+                f'const csrf={json.dumps(csrf)};'
                 "const esc=s=>String(s).replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'})[c]);"
                 "async function poll(){const r=await fetch('/api/rooms/'+rid);if(!r.ok){document.getElementById('msg').textContent='Sign in to view this room';return}"
                 "const d=await r.json();const k=document.getElementById('kicker'),h=document.getElementById('headline'),b=document.getElementById('body'),inv=document.getElementById('invite');"
-                "if(d.outcome){const win=['overlap','mutual'].includes(d.outcome);k.textContent='The verdict';"
-                "h.innerHTML=(win?'You overlap.<br>Go and<br><em>shake on it.</em>':'No overlap.<br>Nothing else<br><em>to report.</em>').replace('<em>','<span style=\"color:var(--muted)\">').replace('</em>','</span>');"
+                "if(d.outcome){k.textContent='The verdict';"
+                "const headlines={overlap:'You overlap.<br>Go and<br><em>shake on it.</em>',"
+                "no_overlap:'No overlap.<br>Nothing else<br><em>to report.</em>',"
+                "mutual:'It is<br><em>mutual.</em>',not_this_time:'Not this<br><em>time.</em>'};"
+                "h.innerHTML=(headlines[d.outcome]||'The verdict<br>is ready.').replace('<em>','<span style=\"color:var(--muted)\">').replace('</em>','</span>');"
                 "b.textContent=d.destroyed?'The room URL no longer exists. The receipt records the outcome only.':'Deciding...';"
-                'inv.innerHTML=\'<a class="pill" href="/api/rooms/\'+rid+\'/receipt" download>Save receipt to Box</a>\';'
+                'inv.innerHTML=\'<button class="pill" id="receipt" type="button">Save receipt to Box</button> \'+'
+                '\'<button class="pill" id="readVerdict" type="button">Read verdict aloud</button> \'+'
+                '\'<button class="pill" id="muteVerdict" type="button" aria-pressed="false">Mute</button>\';'
+                "const rb=document.getElementById('receipt');rb.onclick=async()=>{rb.disabled=true;const rr=await fetch('/api/rooms/'+rid+'/receipt');"
+                "if(!rr.ok){rb.textContent='Receipt pending — retry';rb.disabled=false;return}"
+                "const link=document.createElement('a');link.href=URL.createObjectURL(await rr.blob());link.download='middleman-receipt.txt';link.click();"
+                'URL.revokeObjectURL(link.href);rb.disabled=false};'
+                "let verdictAudio=null,muted=false;const mb=document.getElementById('muteVerdict');"
+                "mb.onclick=()=>{muted=!muted;mb.textContent=muted?'Unmute':'Mute';mb.setAttribute('aria-pressed',String(muted));if(verdictAudio)verdictAudio.muted=muted};"
+                "document.getElementById('readVerdict').onclick=async()=>{const rr=await fetch('/api/rooms/'+rid+'/speech');"
+                "if(!rr.ok){document.getElementById('msg').textContent='Speech is unavailable right now.';return}"
+                'const url=URL.createObjectURL(await rr.blob());verdictAudio=new Audio(url);verdictAudio.muted=muted;'
+                'verdictAudio.onended=()=>{URL.revokeObjectURL(url);verdictAudio=null};'
+                "try{await verdictAudio.play()}catch(e){document.getElementById('msg').textContent='Tap to play the verdict audio.'}};"
                 "if(d.destroyed){document.getElementById('links').innerHTML='<p class=\"k\">Self-destruct complete</p>'}}"
-                "else{k.textContent='Sealed. Now send them the link.';h.innerHTML='Sealed.<br>Now send<br><span style=\"color:var(--muted)\">them the link.</span>';"
-                "b.textContent='Share this invite link with the other person.';"
+                "else{k.textContent='Your computer is ready';h.innerHTML='Your secret.<br>Your room.<br><span style=\"color:var(--muted)\">Your call.</span>';"
+                "b.textContent='Open your room to enter a limit. Share the invite when you are ready.';"
                 "const ir=await fetch('/api/rooms/'+rid+'/invite');if(ir.ok){const j=await ir.json();inv.innerHTML='<input readonly value=\"'+esc(j.invite_url)+'\"> <button class=\"pill\" onclick=\"navigator.clipboard.writeText(this.previousElementSibling.value)\">Copy link</button>'}}"
-                'if(!d.destroyed) setTimeout(poll,1500)}poll();</script>'
+                'if(!d.destroyed) setTimeout(poll,1500)}poll();'
+                "document.getElementById('cancel').onclick=async()=>{const b=document.getElementById('cancel');b.disabled=true;"
+                "document.getElementById('msg').textContent='Cancelling room...';"
+                "const r=await fetch('/api/rooms/'+rid+'/cancel',{method:'POST',headers:{'X-CSRF-Token':csrf}});"
+                "const d=await r.json();if(!r.ok){document.getElementById('msg').textContent=d.message||'Could not cancel';b.disabled=false;return}"
+                "document.getElementById('msg').textContent='Room deletion verified.';document.getElementById('links').replaceChildren()};</script>"
             )
             send_html(self, 200, page)
 

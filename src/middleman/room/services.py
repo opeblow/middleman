@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -66,6 +67,8 @@ class RoomService:
             raise RoomError(401, 'Invalid ticket') from exc
         if ticket.room != self.config.room_id:
             raise RoomError(403, 'Wrong room')
+        if ticket.role not in (self.config.a_role, self.config.b_role) or not ticket.user:
+            raise RoomError(403, 'Ticket role or participant is invalid')
         return ticket
 
     def _side(self, state: RoomState, ticket: Ticket) -> tuple[str, SideState]:
@@ -186,7 +189,11 @@ class RoomService:
             if not state.a.sealed or not state.b.sealed:
                 return
             self._report_started = True
-        threading.Thread(target=self._report_outcome, args=(state,), daemon=True).start()
+        try:
+            self._report_outcome(state)
+        except Exception:
+            with self._lock:
+                self._report_started = False
 
     def _validate_conditions(self, conditions: object) -> list[tuple[str, Stance]]:
         if conditions is None:
@@ -225,10 +232,12 @@ class RoomService:
         ).encode('utf-8')
         signature = sign_body(body, self.config.room_key)
         last_err: Exception | None = None
-        for _attempt in range(3):
+        for attempt in range(3):
             try:
                 self.send_verdict(body, signature)
                 return
             except Exception as exc:
                 last_err = exc
+                if attempt < 2:
+                    time.sleep(0.2 * (2**attempt))
         raise last_err or RoomError(502, 'verdict report failed')

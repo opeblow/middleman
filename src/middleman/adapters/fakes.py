@@ -116,8 +116,11 @@ class FakePineconeAdapter:
 class FakeBoxAdapter:
     def __init__(self) -> None:
         self.files: dict[str, bytes] = {}
+        self.fail = False
 
     def upload_receipt(self, name: str, content: bytes) -> str:
+        if self.fail:
+            raise AdapterError('box unavailable')
         file_id = hashlib.sha256(f'{name}:{len(self.files)}'.encode()).hexdigest()[:16]
         self.files[file_id] = content
         return file_id

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import secrets
+import threading
 import time
 from dataclasses import dataclass
 
@@ -15,6 +16,8 @@ from .bundle import room_files
 from .repository import Repository, RoomRow
 
 EXPIRY_SECONDS = 30 * 60
+CREATE_LIMIT = 5
+CREATE_WINDOW_SECONDS = 60
 VALID_OUTCOMES = frozenset({'overlap', 'no_overlap', 'mutual', 'not_this_time'})
 
 
@@ -39,6 +42,9 @@ class DeskService:
         self.adapters = adapters
         self.repo = repo
         self.invites: dict[tuple[str, str], str] = {}
+        self._receipt_lock = threading.Lock()
+        self._create_lock = threading.Lock()
+        self._create_events: dict[str, list[float]] = {}
 
     def _key(self, row: RoomRow) -> bytes:
         return bytes.fromhex(row.room_key)
@@ -56,6 +62,7 @@ class DeskService:
         return f'{self.config.desk_url}/r/{row.id}?i={invite}'
 
     def create_room(self, mode: str, role: str, user: str) -> CreatedRoom:
+        self._reserve_create_attempt(user)
         if mode not in MODES:
             raise ServiceError(400, 'Unknown mode')
         spec = MODES[mode]
@@ -119,6 +126,19 @@ class DeskService:
                 pass
             self.repo.update(room_id, status='failed', room_key='')
             raise
+
+    def _reserve_create_attempt(self, user: str) -> None:
+        now = time.monotonic()
+        with self._create_lock:
+            recent = [
+                created_at
+                for created_at in self._create_events.get(user, [])
+                if now - created_at < CREATE_WINDOW_SECONDS
+            ]
+            if len(recent) >= CREATE_LIMIT:
+                raise ServiceError(429, 'Too many room attempts. Please wait a minute and retry.')
+            recent.append(now)
+            self._create_events[user] = recent
 
     def _write_room_files(
         self, sprite_name: str, room_id: str, room_key_hex: str, mode: str, a_role: str, b_role: str
@@ -187,18 +207,21 @@ class DeskService:
         row = self.get_room(room_id)
         if row is None:
             raise ServiceError(404, 'Room not found')
-        if user == row.a_user:
-            raise ServiceError(403, 'B must be a different account')
-        if invite_hash(invite) != row.invite_hash:
-            raise ServiceError(403, 'Invalid invite')
-        if row.status not in ('waiting_a', 'waiting_b', 'deciding'):
-            raise ServiceError(409, 'Room is closed')
-        if row.b_user is not None and row.b_user != user:
-            raise ServiceError(403, 'Room already joined')
-        if row.b_user is None:
-            self.repo.update(room_id, b_user=user, status='waiting_b')
-            row.b_user = user
-            row.status = 'waiting_b'
+        claim = self.repo.claim_join(room_id, invite_hash(invite), user)
+        errors = {
+            'missing': (404, 'Room not found'),
+            'creator': (403, 'B must be a different account'),
+            'bad_invite': (403, 'Invalid invite'),
+            'closed': (409, 'Room is closed'),
+            'occupied': (403, 'Room already joined'),
+            'active_user': (409, 'You already have an active room.'),
+        }
+        if claim in errors:
+            status, message = errors[claim]
+            raise ServiceError(status, message)
+        row = self.repo.get(room_id)
+        if row is None:
+            raise ServiceError(404, 'Room not found')
         roles = MODES[row.mode].roles  # type: ignore[index]
         b_role = roles[1] if row.a_role == roles[0] else roles[0]
         ticket = make_ticket(room_id, b_role, user, self._key(row))
@@ -206,32 +229,59 @@ class DeskService:
 
     def verdict(self, room_id: str, outcome: str, signature: str, raw_body: bytes) -> None:
         row = self.repo.get(room_id)
-        if row is None or not row.room_key:
+        if row is None:
+            raise ServiceError(404, 'Room not found')
+        # Once a room is confirmed destroyed its signing key is erased. A
+        # matching callback replay is a harmless no-op; a different result is
+        # rejected, so callback delivery remains idempotent after cleanup.
+        if row.destroyed_at is not None:
+            if row.outcome == outcome:
+                return
+            raise ServiceError(409, 'Conflicting verdict callback')
+        if not row.room_key:
             raise ServiceError(404, 'Room not found')
         if not verify_body(raw_body, signature, self._key(row)):
             raise ServiceError(401, 'Bad signature')
         if outcome not in VALID_OUTCOMES:
             raise ServiceError(400, 'Unknown outcome')
         if row.outcome is not None:
+            if row.outcome != outcome:
+                raise ServiceError(409, 'Conflicting verdict callback')
+            self._try_upload_receipt(room_id)
+            self.destroy_room(room_id)
             return
-        now = int(time.time())
         self.repo.update(room_id, outcome=outcome, status='deciding')
-        receipt = (
-            f'Middleman receipt\nroom: {room_id}\nmode: {row.mode}\n'
-            f'outcome: {outcome}\ncreated_at: {row.created_at}\ndecided_at: {now}\n'
-        ).encode()
-        try:
-            file_id = self.adapters.box.upload_receipt(room_id, receipt)
-            self.repo.update(room_id, box_file_id=file_id)
-        except Exception:
-            pass
+        self._try_upload_receipt(room_id)
         self.destroy_room(room_id)
 
     def receipt(self, room_id: str, user: str) -> bytes:
         row = self.require_party(room_id, user)
         if row.box_file_id is None:
-            raise ServiceError(404, 'Receipt pending')
+            self._try_upload_receipt(room_id)
+            row = self.require_party(room_id, user)
+        if row.box_file_id is None:
+            raise ServiceError(503, 'Receipt pending. Try again shortly.')
         return self.adapters.box.read_receipt(row.box_file_id)
+
+    def _try_upload_receipt(self, room_id: str) -> bool:
+        with self._receipt_lock:
+            row = self.repo.get(room_id)
+            if row is None or row.outcome is None:
+                return False
+            if row.box_file_id is not None:
+                return True
+            decided_at = int(time.time())
+            receipt = (
+                f'Middleman receipt\nroom: {room_id}\nmode: {row.mode}\n'
+                f'outcome: {row.outcome}\ncreated_at: {row.created_at}\n'
+                f'decided_at: {decided_at}\n'
+            ).encode()
+            try:
+                file_id = self.adapters.box.upload_receipt(room_id, receipt)
+            except Exception:
+                return False
+            self.repo.update(room_id, box_file_id=file_id)
+            return True
 
     def speech_text(self, room_id: str, user: str) -> str:
         row = self.require_party(room_id, user)
@@ -269,6 +319,8 @@ class DeskService:
             expired = row.status in ('waiting_a', 'waiting_b', 'deciding') and now >= row.expires_at
             stale_create = row.status == 'creating' and now > row.created_at + 600
             if expired or stale_create or row.status in ('destroy_failed', 'deciding'):
+                if row.outcome is not None and row.box_file_id is None:
+                    self._try_upload_receipt(row.id)
                 self.destroy_room(row.id)
 
     def cancel_room(self, room_id: str, user: str) -> None:
@@ -277,4 +329,5 @@ class DeskService:
             raise ServiceError(404, 'Room not found')
         if row.a_user != user:
             raise ServiceError(403, 'Only the creator can cancel')
-        self.destroy_room(room_id)
+        if not self.destroy_room(room_id):
+            raise ServiceError(502, 'Room deletion is not yet verified. Try again later.')

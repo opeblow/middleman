@@ -35,7 +35,7 @@ input,button{font:inherit}input[type=text],input[type=number]{border:1px solid v
 <p class="k">Step 1 of 3</p><h1 id="headline">Say your number.<br>Only the middle<br><span style="color:var(--muted)">hears it.</span></h1>
 <p id="intro">Speak or type your limit. Nothing is sealed until you press <b>Seal it</b>.</p>
 <input id="ticket" type="hidden" value="__TICKET__">
-<div class="row"><button class="pill" id="speak" type="button">Hold to speak</button>
+<div class="row" id="limitInputRow"><button class="pill" id="speak" type="button">Hold to speak</button>
 <input id="audio" type="text" placeholder="Or type: 850,000" aria-label="Your limit">
 <button class="pill" id="hear" type="button">Check what was heard</button></div>
 __AMOUNT_FIELD__
@@ -69,6 +69,7 @@ const moneyRow = document.getElementById('amountRow');
 const mistletoeBox = document.getElementById('mistletoe');
 if (isMistletoe) {
   if (moneyRow) moneyRow.style.display = 'none';
+  document.getElementById('limitInputRow').style.display = 'none';
   if (mistletoeBox) mistletoeBox.style.display = 'block';
 } else {
   if (moneyRow) moneyRow.style.display = 'block';
@@ -88,20 +89,28 @@ document.getElementById('hear').onclick = async () => {
   renderConditions(data.conditions||[]);
 };
 let rec = null;
-document.getElementById('speak').onmousedown = async () => {
-  if (!navigator.mediaDevices || !window.MediaRecorder) { setMsg('Microphone not available; type your limit instead.'); return; }
+let recordTimer = null;
+let starting = false;
+let speakHeld = false;
+const speakButton = document.getElementById('speak');
+const startRecording = async () => {
+  if (starting || rec) return;
+  starting = true;
+  if (!navigator.mediaDevices || !window.MediaRecorder) { starting = false; setMsg('Microphone not available; type your limit instead.'); return; }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    if (!speakHeld) { stream.getTracks().forEach(t => t.stop()); return; }
     rec = new MediaRecorder(stream);
+    const current = rec;
     const chunks = [];
-    rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
-    rec.start();
+    current.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    current.start();
     setMsg('Listening... release to stop.');
-    setTimeout(() => { if (rec && rec.state !== 'inactive') rec.stop(); }, 15000);
-    rec.onstop = async () => {
+    recordTimer = setTimeout(() => { if (rec === current) stopRecording(); }, 15000);
+    current.onstop = async () => {
       stream.getTracks().forEach(t => t.stop());
-      const mime = rec.mimeType || 'audio/webm';
-      rec = null;
+      const mime = current.mimeType || 'audio/webm';
+      if (rec === current) rec = null;
       const blob = new Blob(chunks, {type: mime});
       const resp = await fetch(API_BASE + 'api/hear', {method:'POST', headers:{'Content-Type':blob.type,'X-Ticket':ticket}, body: blob});
       const data = await resp.json();
@@ -110,10 +119,28 @@ document.getElementById('speak').onmousedown = async () => {
       if (!isMistletoe && data.amount) document.getElementById('amount').value = data.amount;
       renderConditions(data.conditions||[]);
     };
-    rec.onerror = () => { setMsg('Microphone error; type your limit instead.'); };
+    current.onerror = () => { stream.getTracks().forEach(t => t.stop()); setMsg('Microphone error; type your limit instead.'); };
   } catch (e) { setMsg('Microphone blocked; type your limit instead.'); }
+  finally { starting = false; }
 };
-document.getElementById('speak').onmouseup = () => { if (rec && rec.state !== 'inactive') rec.stop(); };
+const stopRecording = () => {
+  speakHeld = false;
+  if (recordTimer) clearTimeout(recordTimer);
+  recordTimer = null;
+  if (rec && rec.state !== 'inactive') rec.stop();
+};
+if (speakButton) {
+  speakButton.addEventListener('pointerdown', event => { event.preventDefault(); speakHeld = true; startRecording(); });
+  speakButton.addEventListener('pointerup', stopRecording);
+  speakButton.addEventListener('pointercancel', stopRecording);
+  speakButton.addEventListener('pointerleave', stopRecording);
+  speakButton.addEventListener('keydown', event => {
+    if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) { event.preventDefault(); speakHeld = true; startRecording(); }
+  });
+  speakButton.addEventListener('keyup', event => {
+    if (event.key === ' ' || event.key === 'Enter') stopRecording();
+  });
+}
 document.getElementById('seal').onclick = async () => {
   const conditions = [...document.querySelectorAll('#conditions .cond')].filter(w=>w.querySelector('input').checked)
     .map(w=>({id:w.querySelector('input').value,stance:w.querySelector('select').value}));
@@ -186,7 +213,9 @@ def make_handler(
 
         def _entry(self, name: str, query: dict[str, str]) -> None:
             service = self._service(name)
-            ticket = escape(query.get('t', ''))
+            raw_ticket = query.get('t', '')
+            participant = service._ticket(raw_ticket)
+            ticket = escape(raw_ticket)
             mode = service.config.mode
             mistletoe = mode == 'mistletoe'
             conds = [{'id': c.id, 'label': c.label} for c in conditions_for(mode)]
@@ -196,9 +225,13 @@ def make_handler(
                 else 'Say your number.<br>Only the middle<br><span style="color:var(--muted)">hears it.</span>'
             )
             intro = (
-                'Pick yes or no. Nothing is sealed until you press <b>Seal it</b>.'
+                'You are joining Mistletoe mode as a participant. Pick yes or no. '
+                'Nothing is sealed until you press <b>Seal it</b>.'
                 if mistletoe
-                else 'Speak or type your limit. Nothing is sealed until you press <b>Seal it</b>.'
+                else (
+                    f'You are joining {escape(mode)} as {escape(participant.role)}. '
+                    'Speak or type your limit. Nothing is sealed until you press <b>Seal it</b>.'
+                )
             )
             amount_field = (
                 ''

@@ -66,6 +66,15 @@ def send_bytes(
     handler.send_header('Content-Type', content_type)
     handler.send_header('Content-Length', str(len(body)))
     handler.send_header('Cache-Control', 'no-store')
+    handler.send_header('X-Content-Type-Options', 'nosniff')
+    handler.send_header('Referrer-Policy', 'no-referrer')
+    handler.send_header('X-Frame-Options', 'DENY')
+    handler.send_header(
+        'Content-Security-Policy',
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+        "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+        "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+    )
     for key, value in (extra or {}).items():
         handler.send_header(key, value)
     handler.end_headers()

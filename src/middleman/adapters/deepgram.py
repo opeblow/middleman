@@ -19,7 +19,7 @@ class DeepgramAdapter:
     def listen(self, audio: bytes, content_type: str | None = None) -> str:
         base = self._require()
         status, body = _request(
-            f'{base}/v1/listen',
+            f'{base}/v1/listen?smart_format=true',
             'POST',
             body=audio,
             content_type=content_type or 'application/octet-stream',

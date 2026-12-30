@@ -46,6 +46,7 @@ def test_room_page_hear_and_seal_use_js_urls(local_app: LocalApp) -> None:
     status, _, body = call(app, 'GET', room_entry)
     assert status == 200, body
     assert ticket in body
+    assert 'joining rent as tenant' in body.lower()
     # Guard: the page must use the location-derived API base (the fix for
     # "Room not found" on the mounted local room page).
     assert "new URL('.', location.href)" in body

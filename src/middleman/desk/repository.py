@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hmac
 import sqlite3
 import threading
 from dataclasses import dataclass
@@ -82,6 +83,38 @@ class Repository:
                 return 'capacity'
             self._insert(conn, row)
             return None
+
+    def claim_join(self, room_id: str, invite_hash: str, user: str) -> str:
+        """Validate and claim B's slot in one serialized SQLite transaction."""
+        placeholders = ','.join('?' for _ in ACTIVE_STATUSES)
+        with self._lock, self._connect() as conn:
+            conn.execute('BEGIN IMMEDIATE')
+            raw = conn.execute('SELECT * FROM rooms WHERE id = ?', (room_id,)).fetchone()
+            if raw is None:
+                return 'missing'
+            row = self._row(raw)
+            if row.a_user == user:
+                return 'creator'
+            if not hmac.compare_digest(row.invite_hash, invite_hash):
+                return 'bad_invite'
+            if row.status not in ('waiting_a', 'waiting_b'):
+                return 'closed'
+            if row.b_user is not None:
+                return 'joined' if row.b_user == user else 'occupied'
+
+            active_elsewhere = conn.execute(
+                f'SELECT 1 FROM rooms WHERE id != ? AND status IN ({placeholders}) '
+                'AND (a_user = ? OR b_user = ?) LIMIT 1',
+                (room_id, *ACTIVE_STATUSES, user, user),
+            ).fetchone()
+            if active_elsewhere is not None:
+                return 'active_user'
+            conn.execute(
+                "UPDATE rooms SET b_user = ?, status = 'waiting_b' "
+                "WHERE id = ? AND b_user IS NULL AND status IN ('waiting_a', 'waiting_b')",
+                (user, room_id),
+            )
+            return 'joined'
 
     @staticmethod
     def _insert(conn: sqlite3.Connection, row: RoomRow) -> None:
