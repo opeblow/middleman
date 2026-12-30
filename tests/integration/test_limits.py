@@ -190,6 +190,7 @@ def test_room_sprite_bundle_is_started_from_app_directory(local_app: LocalApp) -
     assert 'middleman/room/server.py' in sprite.files
     assert 'middleman/web/static/assets/speak.webp' in sprite.files
     assert 'middleman/web/static/assets/speak.png' in sprite.files
+    assert set(sprite.write_working_dirs.values()) == {'/home/sprite/app'}
     assert 'middleman/desk/routes.py' not in sprite.files
     assert 'middleman/room/room_config.json' in sprite.files
 

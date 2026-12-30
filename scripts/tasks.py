@@ -5,7 +5,7 @@ Commands:
   test     unit + integration tests
   lint     ruff + mypy
   e2e      Playwright visual tests
-  deploy   deploy desk to Fly
+  deploy   deploy desk to Sprites (confirmation required)
 """
 
 from __future__ import annotations
@@ -46,8 +46,9 @@ def run_dev() -> int:
 
 
 def deploy() -> int:
-    print('Deploy desk to Fly — implemented in M4/M5.')
-    return 0
+    return subprocess.run(
+        [sys.executable, str(_ROOT / 'scripts' / 'deploy_desk.py')], check=False
+    ).returncode
 
 
 def main() -> int:

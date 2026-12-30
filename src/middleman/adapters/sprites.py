@@ -32,10 +32,18 @@ class SpritesAdapter:
         data = json.loads(body)
         return str(data['url'])
 
-    def write_file(self, name: str, path: str, data: bytes) -> None:
+    def write_file(
+        self,
+        name: str,
+        path: str,
+        data: bytes,
+        *,
+        working_dir: str = '/home/sprite/app',
+    ) -> None:
         base = self._require()
         url = (
-            f'{base}/v1/sprites/{urllib.parse.quote(name)}/fs/write?path={urllib.parse.quote(path)}'
+            f'{base}/v1/sprites/{urllib.parse.quote(name)}/fs/write'
+            f'?path={urllib.parse.quote(path)}&workingDir={urllib.parse.quote(working_dir)}'
         )
         status, resp = _request(url, 'PUT', body=data, content_type='application/octet-stream')
         if status not in (200, 201, 204):

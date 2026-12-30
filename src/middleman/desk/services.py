@@ -144,7 +144,9 @@ class DeskService:
         self, sprite_name: str, room_id: str, room_key_hex: str, mode: str, a_role: str, b_role: str
     ) -> None:
         for path, data in room_files().items():
-            self.adapters.sprites.write_file(sprite_name, path, data)
+            self.adapters.sprites.write_file(
+                sprite_name, path, data, working_dir='/home/sprite/app'
+            )
         config_bytes = json.dumps(
             {
                 'room_id': room_id,
@@ -156,7 +158,10 @@ class DeskService:
             separators=(',', ':'),
         ).encode('utf-8')
         self.adapters.sprites.write_file(
-            sprite_name, 'middleman/room/room_config.json', config_bytes
+            sprite_name,
+            'middleman/room/room_config.json',
+            config_bytes,
+            working_dir='/home/sprite/app',
         )
 
     def get_room(self, room_id: str) -> RoomRow | None:

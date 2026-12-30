@@ -7,7 +7,14 @@ from middleman.domain.rules import Mode
 
 class SpriteAdapter(Protocol):
     def create_room(self, name: str, *, public: bool = True) -> str: ...
-    def write_file(self, name: str, path: str, data: bytes) -> None: ...
+    def write_file(
+        self,
+        name: str,
+        path: str,
+        data: bytes,
+        *,
+        working_dir: str = '/home/sprite/app',
+    ) -> None: ...
     def start_service(
         self,
         name: str,

@@ -15,6 +15,7 @@ class FakeRoom:
     name: str
     url: str
     files: dict[str, bytes] = field(default_factory=dict)
+    write_working_dirs: dict[str, str] = field(default_factory=dict)
     service: dict[str, object] | None = None
     alive: bool = True
 
@@ -36,9 +37,17 @@ class FakeSpritesAdapter:
         self.rooms[name] = FakeRoom(name=name, url=url)
         return url
 
-    def write_file(self, name: str, path: str, data: bytes) -> None:
+    def write_file(
+        self,
+        name: str,
+        path: str,
+        data: bytes,
+        *,
+        working_dir: str = '/home/sprite/app',
+    ) -> None:
         room = self._get(name)
         room.files[path] = data
+        room.write_working_dirs[path] = working_dir
 
     def start_service(
         self,

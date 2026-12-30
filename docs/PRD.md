@@ -136,7 +136,7 @@ The desk's Deepgram TTS route (`/api/rooms/{id}/speech`) runs in `src/middleman/
 ### 6.3 Room lifecycle calls (through `sprites-api`)
 
 1. `POST /v1/sprites` with `{"name":"mm-room-<8 hex>","url_settings":{"auth":"public"}}`. Expect 201; keep `url`.
-2. `PUT /v1/sprites/{name}/fs/write?path=<path>` once per file, raw bytes, `application/octet-stream`.
+2. `PUT /v1/sprites/{name}/fs/write?path=<path>&workingDir=/home/sprite/app` once per file, raw bytes, `application/octet-stream`. Paths are resolved under the same directory used by the room service.
 3. `PUT /v1/sprites/{name}/services/room` with `{"cmd":"python3","args":["-m","room.server"],"dir":"/home/sprite/app","env":{...},"http_port":8080}`.
 4. Poll `<url>/health` for up to 60 s.
 5. Later the desk sends `DELETE /v1/sprites/{name}` (expect 204), then `GET /v1/sprites/{name}` (expect 404). Only a 404 on that GET means "destroyed". A room never destroys itself and has no Sprites access.

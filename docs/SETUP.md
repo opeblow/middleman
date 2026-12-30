@@ -162,11 +162,13 @@ python spikes/spike_workos.py
 
 Report real output. If any spike fails, propose a fallback and ask before proceeding.
 
-## 5. Deploy
+## 5. Deploy (unverified)
 
-1. Copy the desk files into mm-desk (`sprite file push -s mm-desk src/middleman/desk ...`) and start the `desk.server` service.
-2. `curl <desk-url>/` â†’ landing page renders.
-3. Sign in with WorkOS; create a room; two browsers reach a verdict; the room URL returns 404.
+Run `python scripts/deploy_desk.py` (or `python scripts/tasks.py deploy`) after configuring real mode. It asks for confirmation, creates `mm-desk`, uploads the complete `middleman` package including templates and static assets, then starts `middleman.desk.server` from `/home/sprite/app`.
+
+**UNVERIFIED:** this deployment helper has only been tested with a recording fake. Do not treat it as a verified Sprites API path until the API spike is run and the resulting desk is checked in a browser.
+
+After a verified deployment: `curl <desk-url>/` â†’ landing page renders; sign in with WorkOS; create a room; two browsers reach a verdict; the room URL returns 404.
 
 ## Common errors
 
