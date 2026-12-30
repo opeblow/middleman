@@ -41,7 +41,9 @@ def main() -> None:
     config = Config.from_env()
     context = build_context(config)
     if config.mode == 'real':
-        threading.Thread(target=seed_conditions, args=(context.adapters.pinecone,), daemon=True).start()
+        threading.Thread(
+            target=seed_conditions, args=(context.adapters.pinecone,), daemon=True
+        ).start()
     server = make_server(context, '0.0.0.0', int(os.environ.get('PORT', '8765')))
     server.serve_forever()
 

@@ -452,7 +452,9 @@ def _poll_health(
             return
         sleep(2)
     _report_service_state(http, token, secrets_to_redact=secrets_to_redact, output=output)
-    safe_body = _redact(last_body.decode('utf-8', errors='replace').strip(), secrets_to_redact)[:300]
+    safe_body = _redact(last_body.decode('utf-8', errors='replace').strip(), secrets_to_redact)[
+        :300
+    ]
     raise RuntimeError(
         f'Step: {step} | HTTP status: {last_status or "unreachable"} | Message: desk did not become healthy within 90s | Body: {safe_body}'
     )
@@ -513,8 +515,12 @@ def deploy_desk(
 
     try:
         _api_request(
-            http, 'DELETE', f'/v1/sprites/{DESK_NAME}/services/desk', sprites_token,
-            step='delete desk service', secrets_to_redact=secrets_to_redact,
+            http,
+            'DELETE',
+            f'/v1/sprites/{DESK_NAME}/services/desk',
+            sprites_token,
+            step='delete desk service',
+            secrets_to_redact=secrets_to_redact,
         )
     except Exception:
         pass

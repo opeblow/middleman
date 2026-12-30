@@ -54,6 +54,7 @@ def test_deploy_happy_path_redacts_and_uploads(monkeypatch: pytest.MonkeyPatch) 
     fake.push(201, {'url': 'https://mm-desk.example', 'backend': 'backend-1'})
     fake.push(200, {'ok': True})
     fake.push(200, {'mode': '0600'})
+    fake.push(200, {})  # delete existing service
     fake.push(
         200,
         {},
@@ -95,7 +96,9 @@ def test_deploy_happy_path_redacts_and_uploads(monkeypatch: pytest.MonkeyPatch) 
     ][0]
     assert 'mode=0600' in str(token_call['url'])
     assert token_call['body'] == _TOKEN.encode()
-    service_call = [c for c in fake.calls if c['url'].endswith('/services/desk')][0]
+    service_call = [
+        c for c in fake.calls if c['url'].endswith('/services/desk') and c['method'] == 'PUT'
+    ][0]
     service_body = json.loads(service_call['body'].decode())
     assert service_body['env']['WORKOS_AUTHKIT_URL'] == 'https://api.workos.com'
     assert service_body['env']['MM_SECRET'] == _SECRET
@@ -133,6 +136,7 @@ def test_reuse_existing_sprite_updates_and_gets_url(monkeypatch: pytest.MonkeyPa
     fake.push(200, {'url': 'https://mm-desk.example'})  # GET
     fake.push(200, {'ok': True})  # upload file
     fake.push(200, {'mode': '0600'})  # token upload
+    fake.push(200, {})  # delete existing service
     fake.push(200, {}, headers={'Content-Type': 'application/x-ndjson'})
     fake.responses[-1] = (200, {'Content-Type': 'application/x-ndjson'}, b'{"type":"running"}\n')
     fake.push(200, {'ok': True})
@@ -182,6 +186,7 @@ def test_unchanged_service_json_is_clear_error(monkeypatch: pytest.MonkeyPatch) 
     fake.push(201, {'url': 'https://mm-desk.example', 'backend': 'b'})
     fake.push(200, {'ok': True})
     fake.push(200, {'mode': '0600'})
+    fake.push(200, {})  # delete existing service
     fake.push(200, {'status': 'unchanged', 'message': 'service unchanged'})
     with pytest.raises(RuntimeError, match='unchanged'):
         deploy_desk.deploy_desk(
@@ -206,6 +211,7 @@ def test_service_stream_error_fails(monkeypatch: pytest.MonkeyPatch) -> None:
     fake.push(201, {'url': 'https://mm-desk.example', 'backend': 'b'})
     fake.push(200, {'ok': True})
     fake.push(200, {'mode': '0600'})
+    fake.push(200, {})  # delete existing service
     fake.push(200, {}, headers={'Content-Type': 'application/x-ndjson'})
     fake.responses[-1] = (
         200,
@@ -237,6 +243,7 @@ def test_service_stream_exit_event_fails_and_redacts_logs(monkeypatch: pytest.Mo
     fake.push(201, {'url': 'https://mm-desk.example', 'backend': 'b'})
     fake.push(200, {'ok': True})
     fake.push(200, {'mode': '0600'})
+    fake.push(200, {})  # delete existing service
     fake.push(200, {}, headers={'Content-Type': 'application/x-ndjson'})
     log = f'failed using {_TOKEN} and {_SECRET}'
     fake.responses[-1] = (
@@ -277,6 +284,7 @@ def test_service_stream_prints_stdout_stderr_and_error_redacted(
     fake.push(201, {'url': 'https://mm-desk.example', 'backend': 'b'})
     fake.push(200, {'ok': True})
     fake.push(200, {'mode': '0600'})
+    fake.push(200, {})  # delete existing service
     fake.push(200, {}, headers={'Content-Type': 'application/x-ndjson'})
     events = [
         {'type': 'stdout', 'data': f'stdout line with {_TOKEN}'},
@@ -320,6 +328,7 @@ def test_failed_health_poll_reports_service_state_redacted(
     fake.push(201, {'url': 'https://mm-desk.example', 'backend': 'b'})
     fake.push(200, {'ok': True})
     fake.push(200, {'mode': '0600'})
+    fake.push(200, {})  # delete existing service
     fake.push(200, {'type': 'started'}, headers={'Content-Type': 'application/x-ndjson'})
     fake.push(503, b'{}')
     fake.push(200, {'state': f'exited with {_TOKEN} and {_SECRET}'})

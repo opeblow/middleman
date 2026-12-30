@@ -14,11 +14,26 @@ def test_connector_gateway_uses_sprite_env_when_available(monkeypatch: pytest.Mo
     def run(command: list[str], *, capture_output: bool, text: bool, check: bool, timeout=None):
         calls.append(command)
         return subprocess.CompletedProcess(
-            command, 0, stdout=__import__('json').dumps({'candidates':[{'connector':{'setup_url':'https://fly.io/x'}}],'connector':{'provider':'deepgram','gateway_base_url':'http://sprite.internal/v1/gateway/deepgram/abc'},'match':'connected'}), stderr=''
+            command,
+            0,
+            stdout=__import__('json').dumps(
+                {
+                    'candidates': [{'connector': {'setup_url': 'https://fly.io/x'}}],
+                    'connector': {
+                        'provider': 'deepgram',
+                        'gateway_base_url': 'http://sprite.internal/v1/gateway/deepgram/abc',
+                    },
+                    'match': 'connected',
+                }
+            ),
+            stderr='',
         )
 
     monkeypatch.setattr(desk_launch.subprocess, 'run', run)
-    assert desk_launch.connector_gateway('deepgram') == 'http://sprite.internal/v1/gateway/deepgram/abc'
+    assert (
+        desk_launch.connector_gateway('deepgram')
+        == 'http://sprite.internal/v1/gateway/deepgram/abc'
+    )
     assert calls == [['sprite-env', 'connectors', 'find', 'deepgram']]
 
 
