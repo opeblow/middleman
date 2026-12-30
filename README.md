@@ -13,6 +13,18 @@ Brand assets: [SVG logo](assets/middleman-logo.svg) · [SVG favicon](assets/favi
 
 Live site: https://mm-desk-catam.sprites.app
 
+## Screens
+
+| Landing | Speak / enter |
+|---|---|
+| ![Landing](design-kit/reference-screens/hero.png) | ![Speak](design-kit/reference-screens/speak.png) |
+| The landing page: two secrets in, one answer out. | Party A or B speaks or types their private limit. |
+
+| Verdict | Gone / destroy |
+|---|---|
+| ![Verdict](design-kit/reference-screens/verdict.png) | ![Gone](design-kit/reference-screens/gone.png) |
+| The overlap result and condition matches. | The room is destroyed; only the receipt remains. |
+
 The Middleman helps two people check whether their private limits overlap without either person sending a limit to the long-lived desk. Each browser sends its limit directly to a temporary room. The room applies deterministic rules and reports the result to the desk. This repository is a Hack-mas 2026 prototype; real-provider and live Sprite operation have not been verified, so do not use it for binding financial, employment, housing, or personal decisions.
 
 ## Contents
