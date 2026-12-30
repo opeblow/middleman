@@ -46,6 +46,8 @@ The Middleman helps two people check whether their private limits overlap withou
 
 The Middleman is a privacy-preserving negotiation tool. Two parties seal their private limits into a disposable room on Fly.io Sprites, learn only whether those limits overlap, and the room is destroyed. No limit ever reaches the long-lived desk, no database, and no log. The room runs deterministic Python rules — no LLM makes the decision.
 
+Built for the Fly.io Hack-mas 2026 hackathon, The Middleman tackles a real problem in salary, rent, and price negotiations: whoever reveals their number first loses leverage. By sealing limits into an ephemeral room that destroys itself after reporting a single signed verdict, both parties keep their cards close while still discovering whether a deal exists.
+
 ## The problem
 
 In negotiations over rent, price, salary, or a private yes/no, whoever reveals their limit first loses bargaining power or risks embarrassment. Sharing a number with the other party — or even with a shared server — changes the negotiation. The Middleman exists so two parties can learn whether their limits overlap without either side revealing what their limit actually is.
