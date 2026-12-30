@@ -16,10 +16,13 @@ def test_landing_is_valid_html_and_loads_app_script(local_app: LocalApp) -> None
     assert '<html' in body
     assert '</html>' in body
     assert '<script src="/static/js/app.js"></script>' in body
+    assert '<a class="start-link" href="/create">' in body
+    for section in ('how-it-works', 'privacy', 'mistletoe-mode'):
+        assert f'href="#{section}"' in body
 
     status, script = _get(local_app.desk_url + '/static/js/app.js')
     assert status == 200
-    assert '/create' in script
+    assert 'IntersectionObserver' in script
 
 
 def test_security_headers_are_present(local_app: LocalApp) -> None:

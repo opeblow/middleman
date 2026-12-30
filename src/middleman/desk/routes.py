@@ -122,6 +122,7 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
                         '.css': 'text/css; charset=utf-8',
                         '.png': 'image/png',
                         '.webp': 'image/webp',
+                        '.svg': 'image/svg+xml',
                         '.woff2': 'font/woff2',
                     }.get(suffix, 'application/octet-stream')
                     send_bytes(self, 200, target.read_bytes(), mime)
@@ -281,21 +282,27 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
             page = (
                 '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
                 '<title>The Middleman - Your room</title><link rel="stylesheet" href="/static/css/tokens.css">'
-                '<style>*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px Inter,system-ui,sans-serif;padding:40px 72px}'
-                'h1{font:600 64px/1.05 "Inter Display",Inter,sans-serif;letter-spacing:-2.4px;margin:12px 0 24px}'
+                '<link rel="stylesheet" href="/static/css/flows.css">'
+                '<style>body{position:relative;min-height:100vh;overflow-x:hidden;padding:40px clamp(20px,5vw,72px)}'
+                '.room-status{position:relative;z-index:1;width:min(100%,760px);padding-top:clamp(40px,12vh,130px)}'
+                '.room-status h1{font:600 clamp(46px,6vw,72px)/.99 "Inter Display",Inter,sans-serif;letter-spacing:-.06em;margin:12px 0 20px}'
+                '.room-status #body{max-width:520px}.status-art{position:absolute;right:3vw;top:13vh;width:min(45vw,560px);aspect-ratio:1;opacity:.72;pointer-events:none}.status-art img{width:100%;height:100%;object-fit:contain}'
                 'p{color:var(--body);line-height:1.6}.pill{display:inline-block;background:var(--ink);color:#fff;border:0;border-radius:99px;padding:14px 26px;font-weight:600;text-decoration:none;min-height:44px;cursor:pointer}'
-                'input{font:inherit;padding:12px;border:1px solid var(--line);border-radius:8px;min-width:320px}'
-                'p.k{color:var(--muted);font-size:14px}</style>'
-                '<p class="k" id="kicker">Step 0</p><h1 id="headline">Making your<br>computer.</h1>'
+                'input{font:inherit;padding:12px;border:1px solid var(--line);border-radius:8px;min-width:0;max-width:100%;width:min(480px,100%)}'
+                'p.k{color:var(--muted);font-size:14px}'
+                '@media(max-width:600px){body{padding:24px 20px}.room-status{padding-top:40px}.status-art{top:70px;right:0;width:70vw;opacity:.18}#links{display:flex;flex-wrap:wrap;gap:10px}#invite{margin-top:14px}#invite input{width:100%}.pill{padding-inline:18px}}</style>'
+                '<div class="status-art" aria-hidden="true"><img id="status-art-image" src="/static/assets/hero.webp" data-still="/static/assets/hero.png" alt=""></div>'
+                '<main class="room-status"><p class="k" id="kicker">Step 0</p><h1 id="headline">Making your<br>computer.</h1>'
                 '<p id="body">Preparing a disposable room for your secret.</p>'
                 f'<div id="links"><a class="pill" href="/api/rooms/{escape(room_id)}/ticket">Open your room</a> '
                 '<button class="pill" id="cancel" type="button">Cancel room</button></div>'
-                '<div id="invite"></div><p id="msg" aria-live="polite"></p><script>'
+                '<div id="invite"></div><p id="msg" aria-live="polite"></p></main><script>'
                 f'const rid={json.dumps(room_id)};'
                 f'const csrf={json.dumps(csrf)};'
                 "const esc=s=>String(s).replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'})[c]);"
                 "async function poll(){const r=await fetch('/api/rooms/'+rid);if(!r.ok){document.getElementById('msg').textContent='Sign in to view this room';return}"
                 "const d=await r.json();const k=document.getElementById('kicker'),h=document.getElementById('headline'),b=document.getElementById('body'),inv=document.getElementById('invite');"
+                "document.getElementById('status-art-image').src=d.destroyed?'/static/assets/gone.webp':d.outcome?'/static/assets/verdict.webp':'/static/assets/hero.webp';"
                 "if(d.outcome){k.textContent='The verdict';"
                 "const headlines={overlap:'You overlap.<br>Go and<br><em>shake on it.</em>',"
                 "no_overlap:'No overlap.<br>Nothing else<br><em>to report.</em>',"

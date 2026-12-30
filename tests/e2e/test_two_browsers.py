@@ -95,7 +95,7 @@ def test_reduced_motion_uses_png_still(local_app: LocalApp) -> None:
         browser = pw.chromium.launch()
         page = browser.new_page(reduced_motion='reduce')
         page.goto(local_app.desk_url + '/')
-        expect(page.locator('#i')).to_have_attribute('src', '/static/assets/hero.png')
+        expect(page.locator('#hero-image')).to_have_attribute('src', '/static/assets/hero.png')
         browser.close()
 
 
@@ -105,8 +105,8 @@ def test_fake_login_is_branded_and_responsive(local_app: LocalApp, tmp_path: Pat
         page = browser.new_page(viewport={'width': 1440, 'height': 900})
         page.goto(local_app.desk_url + '/auth/login?next=%2Fcreate')
         expect(page.get_by_role('heading', name='Step inside.')).to_be_visible()
-        expect(page.get_by_text('LOCAL FAKE SIGN-IN')).to_be_visible()
-        expect(page.get_by_text('does not connect to WorkOS')).to_be_visible()
+        expect(page.get_by_text('LOCAL DEMO ACCESS')).to_be_visible()
+        expect(page.get_by_text('does not create a real account')).to_be_visible()
         page.screenshot(path=str(tmp_path / 'fake-login-desktop.png'), full_page=True)
         for width, height in ((1440, 900), (1024, 768), (390, 844), (360, 800)):
             page.set_viewport_size({'width': width, 'height': height})
@@ -146,6 +146,11 @@ def test_signed_in_setup_is_responsive_and_usable(local_app: LocalApp, tmp_path:
             expect(page.get_by_role('button', name='Make your computer')).to_be_visible()
             if width == 390:
                 page.screenshot(path=str(tmp_path / 'setup-mobile.png'), full_page=True)
+        page.goto(local_app.desk_url + '/room/layout-check')
+        expect(page.locator('#status-art-image')).to_be_visible()
+        for width, height in ((1440, 900), (390, 844), (360, 800)):
+            page.set_viewport_size({'width': width, 'height': height})
+            assert page.evaluate('document.documentElement.scrollWidth === window.innerWidth')
         browser.close()
 
 
@@ -190,6 +195,11 @@ def test_mistletoe_browser_choices_are_explicit(
         page_b = browser.new_page()
         page_a.goto(entry_a)
         page_b.goto(entry_b)
+
+        for page in (page_a, page_b):
+            for width, height in ((1440, 900), (1024, 768), (390, 844), (360, 800)):
+                page.set_viewport_size({'width': width, 'height': height})
+                assert page.evaluate('document.documentElement.scrollWidth === window.innerWidth')
 
         assert page_a.locator('#amount').count() == 0
         assert not page_a.locator('#limitInputRow').is_visible()

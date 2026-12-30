@@ -23,13 +23,14 @@ _ENTRY_HTML = """<!doctype html><html lang="en"><meta charset="utf-8">
 <title>The Middleman - Enter your limit</title>
 <style>
 :root{--bg:#F6F7F9;--ink:#0C0D10;--body:#4D5158;--muted:#8C9097;--line:#DCDEE3}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px Inter,system-ui,sans-serif;padding:40px 72px}
-h1{font:600 48px/1.05 'Inter Display',Inter,sans-serif;letter-spacing:-1.8px;margin:12px 0 24px}
+*{box-sizing:border-box}body{margin:0;min-width:320px;min-height:100vh;background:var(--bg);color:var(--ink);font:16px Inter,system-ui,sans-serif;padding:clamp(22px,5vw,72px);overflow-x:hidden}
+h1{font:600 clamp(42px,6vw,68px)/1.02 'Inter Display',Inter,sans-serif;letter-spacing:-.055em;margin:12px 0 24px;max-width:780px}
 p{color:var(--body);line-height:1.6}p.k{color:var(--muted);font-size:14px;margin:0}
-input,button{font:inherit}input[type=text],input[type=number]{border:1px solid var(--line);border-radius:8px;padding:12px 14px;background:#fff;min-width:240px}
-.pill{background:var(--ink);color:#fff;border:0;border-radius:99px;padding:14px 26px;font-weight:600;cursor:pointer;min-height:44px}
-.row{margin:18px 0}.cond{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:99px;padding:8px 14px;margin:4px;background:#fff;font-size:14px}
-#msg{min-height:24px;color:var(--body);margin-top:16px}
+input,button{font:inherit}input[type=text],input[type=number]{border:1px solid var(--line);border-radius:9px;padding:13px 14px;background:#fff;width:min(420px,100%);min-width:0;min-height:48px}
+.pill{background:var(--ink);color:#fff;border:0;border-radius:99px;padding:14px 22px;font-weight:600;cursor:pointer;min-height:48px}
+.row{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:18px 0}.cond{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:99px;padding:8px 14px;margin:4px;background:#fff;font-size:14px}
+#conditions{max-width:900px}#msg{min-height:24px;color:var(--body);margin-top:16px}
+@media(max-width:600px){body{padding:24px 18px}h1{font-size:clamp(40px,12vw,54px);margin-bottom:18px}.row{align-items:stretch;gap:9px}.row input[type=text],.row input[type=number]{flex:1 1 100%}.pill{padding-inline:18px}.cond{font-size:12px;padding:8px 11px}}
 </style>
 <body>
 <p class="k">Step 1 of 3</p><h1 id="headline">Say your number.<br>Only the middle<br><span style="color:var(--muted)">hears it.</span></h1>

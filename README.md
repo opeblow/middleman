@@ -1,5 +1,14 @@
 # The Middleman
 
+![The Middleman logo](assets/middleman-logo.svg)
+
+![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
+![Runtime: standard library](https://img.shields.io/badge/runtime-Python%20standard%20library-2F855A)
+![Browser checks: Playwright](https://img.shields.io/badge/browser%20checks-Playwright-45BA4B?logo=playwright&logoColor=white)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue)
+
+Brand assets: [SVG logo](assets/middleman-logo.svg) · [SVG favicon](assets/favicon.svg)
+
 **A computer that is born to hear two secrets, answer one question, and be destroyed.**
 
 The Middleman helps two people check whether their private limits overlap without either person sending a limit to the long-lived desk. Each browser sends its limit directly to a temporary room. The room applies deterministic rules and reports the result to the desk. This repository is a Hack-mas 2026 prototype; real-provider and live Sprite operation have not been verified, so do not use it for binding financial, employment, housing, or personal decisions.
@@ -32,6 +41,7 @@ The Middleman helps two people check whether their private limits overlap withou
   - [Data handled by each component](#data-handled-by-each-component)
   - [Security controls and limits](#security-controls-and-limits)
 - [Limitations and roadmap](#limitations-and-roadmap)
+- [Project structure](#project-structure)
 - [Project documentation](#project-documentation)
 - [License](#license)
 
@@ -54,7 +64,7 @@ In money modes, conditions can prevent an otherwise overlapping pair from receiv
 
 ### What it does not do
 
-The prototype has no chat, counter-offers, payment processing, or more-than-two-party negotiation. It does not use an LLM to make decisions. Local fake sign-in is a development helper, not real account authentication.
+The prototype has no chat, counter-offers, payment processing, or more-than-two-party negotiation. It does not use an LLM to make decisions. Local demo sign-in is only a development helper; it does not provide real account authentication.
 
 ## Current status
 
@@ -80,9 +90,13 @@ Status below distinguishes local evidence from live service evidence. Passing fa
 
 ## Screenshots and demo
 
-- **Running-app screenshots/GIF:** not yet captured. The images below are the approved UI references from `design-kit/assets`, not screenshots of the current runtime pages.
+- **Running app:** these browser screenshots show the local fake-mode landing page at desktop and mobile sizes. The local demo does not contact cloud providers.
 - **Live application:** not deployed; link pending.
 - **Demo video:** not recorded; link pending.
+
+| Desktop · 1440 × 900 | Mobile · 390 × 844 |
+|---|---|
+| ![The Middleman landing page in a desktop browser](assets/landing-desktop.png) | ![The Middleman landing page in a mobile browser](assets/landing-mobile.png) |
 
 ### Approved UI references
 
@@ -193,7 +207,7 @@ The local desk is served at `http://127.0.0.1:8765`; the fake room service uses 
 ### Try a two-person flow
 
 1. Open the desk URL and choose **Start a secret**.
-2. Sign in using the clearly marked local fake-login helper.
+2. Sign in using the local demo account page.
 3. Choose a mode and role, then create a room.
 4. Copy the invitation URL and open it in a second browser context. Sign in as a different test user.
 5. Each participant opens their room page and submits a response. For money modes, use a typed amount or the audio control; for Mistletoe, choose Yes or No.
@@ -303,6 +317,35 @@ Planned work, subject to verification and available time:
 - [Privacy notice](PRIVACY.md)
 - [Security and threat model](SECURITY.md)
 - [Contributor guide](CONTRIBUTING.md)
+
+## Project structure
+
+```text
+middleman/
+├── assets/                         Logo, favicon, and desktop/mobile landing screenshots
+├── docs/                           PRD, setup, architecture, demo, submission, decisions
+├── scripts/                        Local run, test/lint tasks, deployment and maintenance tools
+├── spikes/                         Throwaway integration experiments
+├── src/middleman/
+│   ├── adapters/                   Sprites, WorkOS, Deepgram, Pinecone, Box, and fakes
+│   ├── desk/                       Long-lived HTTP desk, routes, services, SQLite repository
+│   ├── domain/                     Amount parsing, conditions, and deterministic rules
+│   ├── room/                       Disposable-room HTTP service and state
+│   ├── security/                   Sessions, CSRF, tickets, and signatures
+│   └── web/
+│       ├── static/                 CSS, JavaScript, favicon, PNG stills, and WebP animations
+│       └── templates/              Landing, local login, room setup, and screen reference pages
+├── tests/
+│   ├── e2e/                        Playwright browser flows and responsive layout checks
+│   ├── fakes/                      Test support
+│   ├── integration/                Desk/room workflows and secrecy checks
+│   └── unit/                       Domain, adapter, and security checks
+├── AGENTS.md                      Repository-specific engineering instructions
+├── PRIVACY.md                     Data handling and privacy notes
+├── README.md
+├── SECURITY.md                    Security notes and known gaps
+└── pyproject.toml                 Python and development-tool configuration
+```
 
 ## License
 

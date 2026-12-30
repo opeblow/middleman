@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#F6F7F9">
   <title>Local sign in · The Middleman</title>
+  <link rel="icon" type="image/svg+xml" href="/static/assets/favicon.svg">
   <link rel="stylesheet" href="/static/css/tokens.css">
   <link rel="stylesheet" href="/static/css/flows.css">
 </head>
@@ -25,9 +26,9 @@
         </div>
       </section>
       <section class="login-card" aria-labelledby="form-title">
-        <div class="card-topline"><span>LOCAL FAKE SIGN-IN</span><span class="lock-mark" aria-hidden="true">M</span></div>
+        <div class="card-topline"><span>LOCAL DEMO ACCESS</span><span class="lock-mark" aria-hidden="true">M</span></div>
         <h2 id="form-title">Step inside.</h2>
-        <p class="card-copy">This local-only account is for trying the prototype. It does not connect to WorkOS or create a real account.</p>
+        <p class="card-copy">Choose a name to try the prototype. This local demo does not create a real account or contact an authentication provider.</p>
         <form method="post" action="/auth/fake-login" class="login-form">
           <input type="hidden" name="state" value="__STATE__">
           <label for="user">Choose a demo account name</label>
