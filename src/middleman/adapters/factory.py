@@ -32,7 +32,7 @@ class AdapterBundle:
 def build_adapters(config: Config) -> AdapterBundle:
     if config.mode == 'real':
         return AdapterBundle(
-            sprites=RealSpritesAdapter(config.sprites_gateway),
+            sprites=RealSpritesAdapter(),
             deepgram=RealDeepgramAdapter(config.deepgram_gateway),
             pinecone=RealPineconeAdapter(config.pinecone_gateway),
             box=RealBoxAdapter(config.box_gateway),

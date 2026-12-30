@@ -6,11 +6,13 @@ been run against an authenticated Sprites account.
 
 from __future__ import annotations
 
+import getpass
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -70,6 +72,7 @@ def deploy_desk(
     cli: str,
     *,
     confirm: Callable[[str], bool],
+    token_prompt: Callable[[str], str] = getpass.getpass,
     runner: Runner = subprocess.run,
     output: Callable[[str], object] = print,
 ) -> bool:
@@ -78,9 +81,19 @@ def deploy_desk(
         output('Cancelled; no Sprite was created.')
         return False
 
+    token = token_prompt('Sprites API token (hidden input): ').strip()
+    if not token or '\n' in token or '\r' in token:
+        raise RuntimeError('A valid Sprites API token is required.')
+
+    token_path = ''
     created = False
     step = 'create Sprite'
     try:
+        with tempfile.NamedTemporaryFile(prefix='mm-desk-sprites-', delete=False) as token_file:
+            token_file.write(token.encode('utf-8'))
+            token_path = token_file.name
+        os.chmod(token_path, 0o600)
+
         _run_step(runner, cli, step, ['create', DESK_NAME, '--skip-console'])
         created = True
 
@@ -90,6 +103,38 @@ def deploy_desk(
             cli,
             step,
             ['file', 'push', '-s', DESK_NAME, '-r', '-p', str(SOURCE), f'{WORKING_DIR}/'],
+        )
+
+        step = 'upload desk-only Sprites token'
+        _run_step(
+            runner,
+            cli,
+            step,
+            [
+                'file',
+                'push',
+                '-s',
+                DESK_NAME,
+                '-p',
+                token_path,
+                '/home/sprite/.mm/sprites_token',
+            ],
+        )
+
+        step = 'set desk token file permissions'
+        _run_step(
+            runner,
+            cli,
+            step,
+            [
+                'exec',
+                '-s',
+                DESK_NAME,
+                '--',
+                'chmod',
+                '600',
+                '/home/sprite/.mm/sprites_token',
+            ],
         )
 
         step = 'make desk URL public'
@@ -133,6 +178,12 @@ def deploy_desk(
         else:
             output(f'Deployment stopped during {step}; verify mm-desk before retrying.')
         raise RuntimeError(f'Desk deployment failed during {step}.') from exc
+    finally:
+        if token_path:
+            try:
+                os.unlink(token_path)
+            except OSError:
+                pass
 
     output(f'UNVERIFIED: mm-desk deployment configured at {desk_url}')
     return True

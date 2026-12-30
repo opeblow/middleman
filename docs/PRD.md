@@ -28,7 +28,7 @@ Two people each tell a disposable computer their private limit. They learn only 
 
 ## 2. Hackathon requirements
 
-- Runs on Fly.io Sprites and uses at least one Sprites connector.
+- Runs on Fly.io Sprites. The desk calls the Sprites API directly with a restricted token file; Deepgram, Pinecone, and Box use connectors.
 - Built between 26 December 2026 and 1 January 2027.
 - Submit a code link, a demo and one or two sentences, before midnight PST on Friday 1 January.
 - Post a demo on X, Bluesky, LinkedIn or Reddit, tagging @flydotio.
@@ -72,7 +72,7 @@ Browser A ───┐                                   ┌─── Browser B
       │ web UI · auth · room lifecycle · SQLite      │
       └──┬──────────────┬─────────────────┬──────────┘
          │ connector    │ connector       │ PKCE (no secret)
-         │ sprites-api  │ box             ▼
+         │ direct API  │ box             ▼
          ▼              ▼              WorkOS AuthKit
    api.sprites.dev     Box
          │ create, write files, start service, destroy
@@ -126,16 +126,14 @@ The desk's Deepgram TTS route (`/api/rooms/{id}/speech`) runs in `src/middleman/
 | deepgram | Built in | `mm-` | `POST /v1/listen`, `POST /v1/speak` |
 | pinecone | Community | `mm-` | embed and query |
 | box | OAuth | `mm-desk` only | upload and read receipts |
-| sprites-api | Custom API, base `https://api.sprites.dev` | `mm-desk` only | create and destroy rooms |
 
-- A connector with no access policy denies all Sprites.
-- Get each gateway URL inside a Sprite with `sprite-env connectors find <provider>`. Never hardcode connection ids; read them from config.
-- On `sprites-api`, set the endpoint allow-list to `/v1/sprites` and `/v1/sprites/*` (API only, not the dashboard). The desk must refuse any name not starting `mm-room-`.
-- **No API key may appear in any file, environment variable or log on any Sprite.**
+- Connectors have explicit access policies; Deepgram and Pinecone need `mm-`, and Box needs `mm-desk`.
+- Resolve the sponsor connector gateway URLs inside a Sprite with `sprite-env connectors find <provider>`.
+- The desk calls `https://api.sprites.dev` directly with a bearer token read from `/home/sprite/.mm/sprites_token`, mode `600`. The token is limited to Sprite names beginning `mm-`, expires after 30 days, and exists only on `mm-desk`; rooms never receive it.
 
-### 6.3 Room lifecycle calls (through `sprites-api`)
+### 6.3 Room lifecycle calls (direct Sprites API)
 
-1. `POST /v1/sprites` with `{"name":"mm-room-<8 hex>","url_settings":{"auth":"public"}}`. Expect 201; keep `url`.
+1. `POST https://api.sprites.dev/v1/sprites` with `{"name":"mm-room-<8 hex>","url_settings":{"auth":"public"}}` and `Authorization: Bearer <mm-prefix token>`. Expect 201; keep `url`.
 2. `PUT /v1/sprites/{name}/fs/write?path=<path>&workingDir=/home/sprite/app` once per file, raw bytes, `application/octet-stream`. Paths are resolved under the same directory used by the room service.
 3. `PUT /v1/sprites/{name}/services/room` with `{"cmd":"python3","args":["-m","room.server"],"dir":"/home/sprite/app","env":{...},"http_port":8080}`.
 4. Poll `<url>/health` for up to 60 s.
@@ -327,14 +325,14 @@ A new account without a card gets $1, valid 7 days. **Create the Fly account jus
 
 | Day | Work | Gate |
 |---|---|---|
-| Mon 28 | **Spikes:** (1) `sprites-api` connector creates, writes to, and deletes a Sprite; (2) each sponsor connector answers from a Sprite; (3) AuthKit PKCE login | All green, or use a fallback |
+| Mon 28 | **Spikes:** (1) direct Sprites API adapter creates, writes to, and deletes a Sprite; (2) each sponsor connector answers from a Sprite; (3) AuthKit PKCE login | All green, or use a fallback |
 | Tue 29 | Desk, room, lifecycle, rules, typed input | Two browsers reach a verdict and the room is gone |
 | Wed 30 | Speech, conditions, receipt, TTS | All four sponsors live |
 | Thu 31 | Design, mobile, Mistletoe, tests; record video | Secrecy test passes |
 | Fri 1 | Post and submit early | Submitted |
 
 **Unverified until the spikes:**
-- A custom connector can proxy `api.sprites.dev` including `PUT`, `DELETE` and raw bodies. Fallback: create rooms from Ope's laptop with a small script; do not put the token on a Sprite.
+- The direct Sprites API adapter and mm-direct API-file permissions have not been verified against a live account. The token is intentionally held on mm-desk only and is never passed to a room.
 - The WorkOS staging app accepts PKCE with no client secret, and an HTTPS `sprites.app` redirect.
 - Exact Pinecone inference and Deepgram paths through the gateway.
 

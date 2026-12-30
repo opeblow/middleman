@@ -6,16 +6,14 @@
 
 Do these on Dec 30 only. Keep Sprite usage minimal ($1 credit / 7 days). Stop and reassess on any failure.
 
-1. **[RISKIEST] Spike: custom `sprites-api` connector (inside `mm-desk`)**
-   - Goal: prove the custom connector can proxy `api.sprites.dev` for create/write/start/delete/get.
-   - Run: `sprite exec -s mm-desk -- python3 /home/sprite/app/spike_sprites.py` (after copying spike).
-   - Pass: POST create, PUT fs write, PUT service, DELETE, GET->404 all succeed with real output.
-   - Fallback if blocked: create rooms from Ope's laptop with a small script; never put Sprites token on a Sprite.
+1. **Direct Sprites API access from `mm-desk`**
+   - Mint a token restricted to the `mm-` Sprite name prefix and a 30-day expiry.
+   - `deploy_desk.py` collects it with hidden input and stores it only at `/home/sprite/.mm/sprites_token` on `mm-desk`, mode `600`.
+   - The real direct API path remains unverified until the lifecycle spike passes.
 2. **Create Fly/Sprites account (last before spikes) [OPE]**
    - `sprite login`, `sprite create mm-desk`, `sprite url update --auth public`, record desk URL.
    - Never enable always-on. Do not create extra Sprites.
 3. **Configure connectors in Fly dashboard only [OPE]**
-   - `sprites-api` (custom, base `https://api.sprites.dev`, allow `/v1/sprites` and `/v1/sprites/*`, name prefix `mm-desk`).
    - `deepgram` (bring-your-own-key, allow `/v1/listen` `/v1/speak`, name prefix `mm-`).
    - `pinecone` (bring-your-own-key, allow required index endpoints only, name prefix `mm-`).
    - `box` (OAuth, allow `/upload/files/content` and `/files/*`, name prefix `mm-desk`).
@@ -107,7 +105,6 @@ Create the Sprites account just before the spikes, after WorkOS, Deepgram, Pinec
 
 | Config | Where to find it |
 |---|---|
-| `SPRITES_API_URL` | `https://api.sprites.dev` (Sprites 1 gateway base) |
 | `DESK_URL` | `sprite info mm-desk` â†’ sprite URL |
 
 Verify: `curl <desk-url>/health` returns `{"ok":true}` once the desk is deployed.
@@ -116,14 +113,9 @@ Verify: `curl <desk-url>/health` returns `{"ok":true}` once the desk is deployed
 
 Open your organization â†’ Connectors â†’ Add connection for each provider. Enter credentials in the dashboard only. Then set access policies on each connector's detail page.
 
-### sprites-api (custom API connector)
-**[OPE]** Add connection â†’ **Custom API**.
-- **name:** `sprites-api`
-- **base_api_url:** `https://api.sprites.dev`
-- **access_token:** your Sprites API token (from your Fly org; pasted in the dashboard only â€” never in code or env)
-- **auth_method:** `header` (default), **auth_header_prefix:** `Bearer`
-- **test_url:** `https://api.sprites.dev/v1/sprites` (verify before saving)
-- **Access policy:** Name Prefix `mm-desk` (desk only). Allowed endpoints: `/v1/sprites` and `/v1/sprites/*` (set via the Connectors API: `PUT /v1/oauth/connections/<id>`, official: https://docs.fly.io/sprites/api/connectors/list-connectors.md).
+### Sprites API token (not a connector)
+
+Create a Sprites API token with the `mm-` name-prefix restriction and a 30-day expiry. `scripts/deploy_desk.py` reads it with `getpass` and writes it to `/home/sprite/.mm/sprites_token` on `mm-desk` with mode `600`. The token is not passed in CLI arguments or service environment. It must never be copied to a room Sprite, log, git, or application response. The scope and expiry are configured when the token is issued; the application cannot verify them.
 
 ### deepgram (bring-your-own-key)
 **[OPE]** Add connection â†’ **Deepgram**, paste `DEEPGRAM_API_KEY`.
@@ -141,7 +133,7 @@ Box does not forward deletion or sharing changes, so the desk streams receipts i
 
 ## 4. Run the spikes (gate: all green)
 
-Copy the spike scripts into mm-desk and run them there (no tokens anywhere):
+Copy the spike scripts into mm-desk and run them there. The direct Sprites token remains only in the desk token file; sponsor credentials remain in connectors:
 
 ```powershell
 # Copy spikes into mm-desk
@@ -158,13 +150,13 @@ set WORKOS_AUTHKIT_URL=...
 python spikes/spike_workos.py
 ```
 
-`spike_sprites.py` and `spike_sponsors.py` discover gateways with `curl https://api.sprites.dev/v1/gateway/list` inside the Sprite â€” no Sprites/Deepgram/Pinecone/Box tokens in the scripts or environment. `spike_workos.py` opens the WorkOS authorization URL in your browser, catches the redirect on `localhost:8765`, then exchanges the code + `code_verifier` for tokens with no client secret.
+`spike_sprites.py` calls the direct Sprites API adapter, which reads the token file. `spike_sponsors.py` discovers only Deepgram, Pinecone, and Box connector gateways inside the Sprite. `spike_workos.py` opens the WorkOS authorization URL in your browser, catches the redirect on `localhost:8765`, then exchanges the code + `code_verifier` for tokens with no client secret.
 
 Report real output. If any spike fails, propose a fallback and ask before proceeding.
 
 ## 5. Deploy (unverified)
 
-After `sprite login`, set `MM_SECRET`, `WORKOS_CLIENT_ID`, and `WORKOS_AUTHKIT_URL`, then run `python scripts/deploy_desk.py` (or `python scripts/tasks.py deploy`). The helper asks for confirmation, creates `mm-desk`, uploads `src/` including templates and static assets, marks the URL public, reads its URL with the CLI, and starts the desk service. The desk resolves its Sprites, Deepgram, Pinecone, and Box gateway URLs inside the Sprite with `sprite-env connectors find`.
+After `sprite login`, set `MM_SECRET`, `WORKOS_CLIENT_ID`, and `WORKOS_AUTHKIT_URL`, then run `python scripts/deploy_desk.py` (or `python scripts/tasks.py deploy`). The helper asks for confirmation and then reads the restricted Sprites token with hidden input. It creates `mm-desk`, uploads `src/` and the token file, sets the token file to mode `600`, makes the URL public, reads its URL with the CLI, and starts the desk service. The desk resolves only Deepgram, Pinecone, and Box gateways inside the Sprite.
 
 **UNVERIFIED:** this deployment helper has only been tested with a recording fake. Do not treat it as a verified Sprites API path until the API spike is run and the resulting desk is checked in a browser.
 

@@ -19,8 +19,8 @@ def test_connector_gateway_runs_sprite_env_find(monkeypatch: pytest.MonkeyPatch)
 
     monkeypatch.setattr(desk_launch.subprocess, 'run', run)
 
-    assert desk_launch.connector_gateway('sprites-api') == 'https://api.sprites.dev/v1/gateway/abc'
-    assert calls == [['sprite-env', 'connectors', 'find', 'sprites-api']]
+    assert desk_launch.connector_gateway('deepgram') == 'https://api.sprites.dev/v1/gateway/abc'
+    assert calls == [['sprite-env', 'connectors', 'find', 'deepgram']]
 
 
 def test_launch_resolves_gateways_and_replaces_with_desk_server(
@@ -39,9 +39,8 @@ def test_launch_resolves_gateways_and_replaces_with_desk_server(
 
     desk_launch.launch(resolve=resolve, replace_process=replace)
 
-    assert resolved == ['sprites-api', 'deepgram', 'pinecone', 'box']
+    assert resolved == ['deepgram', 'pinecone', 'box']
     assert replaced[0][1] == [desk_launch.sys.executable, '-m', 'middleman.desk.server']
-    assert replaced[0][2]['SPRITES_GATEWAY'] == 'https://gateway.example/sprites-api'
     assert replaced[0][2]['DEEPGRAM_GATEWAY'] == 'https://gateway.example/deepgram'
     assert replaced[0][2]['PINECONE_GATEWAY'] == 'https://gateway.example/pinecone'
     assert replaced[0][2]['BOX_GATEWAY'] == 'https://gateway.example/box'
@@ -59,6 +58,6 @@ def test_connector_lookup_failure_does_not_echo_connector_output(
 
     monkeypatch.setattr(desk_launch.subprocess, 'run', run)
 
-    with pytest.raises(RuntimeError, match='sprites-api') as exc_info:
-        desk_launch.connector_gateway('sprites-api')
+    with pytest.raises(RuntimeError, match='deepgram') as exc_info:
+        desk_launch.connector_gateway('deepgram')
     assert secret not in str(exc_info.value)

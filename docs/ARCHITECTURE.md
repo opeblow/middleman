@@ -11,7 +11,7 @@ Browser A                    Browser B
        │ DESK Sprite  mm-desk (long-lived)           │
        │  web UI · auth · room lifecycle · SQLite    │
        └──┬──────────────┬─────────────────┬─────────┘
-          │ sprites-api  │ box             │ PKCE
+          │ direct API  │ box             │ PKCE
           │ connector    │ connector       │ (no secret)
           ▼              ▼                 ▼
       api.sprites.dev   Box            WorkOS AuthKit
@@ -158,4 +158,4 @@ Limits never touch the desk. Receipt holds room id, mode, outcome, times — no 
 | Browser ↔ Desk | HttpOnly Secure SameSite=Lax session cookie + CSRF on POST | session, room creation |
 | Browser ↔ Room | Ticket = base64url(json) . HMAC_SHA256(ROOM_KEY), 15 min, single use | entry, hear, seal |
 | Room ↔ Desk | POST /api/verdict with X-Signature HMAC_SHA256(body, ROOM_KEY) | outcome integrity |
-| Desk ↔ Services | Adapters, allow-listed endpoints, no API keys on Sprites | service credentials |
+| Desk ↔ Services | Direct Sprites token file on desk only; connector gateways for sponsor services | restricted Sprites token and sponsor connector credentials |

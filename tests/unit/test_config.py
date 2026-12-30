@@ -9,7 +9,6 @@ def test_real_mode_requires_all_provider_settings(monkeypatch: pytest.MonkeyPatc
     for name in (
         'MM_SECRET',
         'DESK_URL',
-        'SPRITES_GATEWAY',
         'DEEPGRAM_GATEWAY',
         'PINECONE_GATEWAY',
         'BOX_GATEWAY',
@@ -28,7 +27,6 @@ def test_real_mode_accepts_complete_settings(monkeypatch: pytest.MonkeyPatch) ->
         'MM_MODE': 'real',
         'MM_SECRET': 'ab' * 32,
         'DESK_URL': 'https://desk.example',
-        'SPRITES_GATEWAY': 'https://sprites.example',
         'DEEPGRAM_GATEWAY': 'https://deepgram.example',
         'PINECONE_GATEWAY': 'https://pinecone.example',
         'BOX_GATEWAY': 'https://box.example',

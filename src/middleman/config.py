@@ -14,7 +14,6 @@ class Config:
     desk_url: str = 'http://localhost:8765'
     room_base_url: str = 'http://localhost:8766'
     secret: bytes = b''
-    sprites_gateway: str = ''
     deepgram_gateway: str = ''
     pinecone_gateway: str = ''
     box_gateway: str = ''
@@ -38,7 +37,6 @@ class Config:
             required = (
                 'MM_SECRET',
                 'DESK_URL',
-                'SPRITES_GATEWAY',
                 'DEEPGRAM_GATEWAY',
                 'PINECONE_GATEWAY',
                 'BOX_GATEWAY',
@@ -55,7 +53,6 @@ class Config:
             desk_url=os.environ.get('DESK_URL', 'http://localhost:8765'),
             room_base_url=os.environ.get('ROOM_BASE_URL', 'http://localhost:8766'),
             secret=secret,
-            sprites_gateway=os.environ.get('SPRITES_GATEWAY', ''),
             deepgram_gateway=os.environ.get('DEEPGRAM_GATEWAY', ''),
             pinecone_gateway=os.environ.get('PINECONE_GATEWAY', ''),
             box_gateway=os.environ.get('BOX_GATEWAY', ''),

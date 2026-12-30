@@ -1,36 +1,54 @@
 from __future__ import annotations
 
 import json
+import stat
 import urllib.parse
+from pathlib import Path
 
 from .http import AdapterError, _json_body, _request
 
+API_BASE = 'https://api.sprites.dev'
+TOKEN_PATH = Path('/home/sprite/.mm/sprites_token')
+
 
 class SpritesAdapter:
-    """Real adapter: talks to the sprites-api connector gateway from inside mm-desk."""
+    """Real adapter: calls the Sprites API directly with the desk-only token file."""
 
-    def __init__(self, gateway: str) -> None:
-        self.gateway = gateway.rstrip('/')
+    def __init__(self, token_path: Path = TOKEN_PATH) -> None:
+        self.token_path = token_path
 
-    def _require(self) -> str:
-        if not self.gateway:
-            raise AdapterError('SPRITES_GATEWAY not set (run locally with MM_MODE=fake)')
-        return self.gateway
+    def _headers(self) -> dict[str, str]:
+        try:
+            mode = stat.S_IMODE(self.token_path.stat().st_mode)
+            if mode != 0o600:
+                raise AdapterError('Sprites token file must have mode 600.')
+            token = self.token_path.read_text(encoding='utf-8').strip()
+        except AdapterError:
+            raise
+        except OSError as exc:
+            raise AdapterError('Sprites token file is unavailable.') from exc
+        if not token or '\n' in token or '\r' in token:
+            raise AdapterError('Sprites token file is invalid.')
+        return {'Authorization': f'Bearer {token}'}
 
     def create_room(self, name: str, *, public: bool = True) -> str:
-        base = self._require()
+        headers = self._headers()
         status, body = _request(
-            f'{base}/v1/sprites',
+            f'{API_BASE}/v1/sprites',
             'POST',
             body=_json_body(
                 {'name': name, 'url_settings': {'auth': 'public' if public else 'private'}}
             ),
             content_type='application/json',
+            headers=headers,
         )
         if status != 201:
-            raise AdapterError(f'create returned {status}: {body[:200]!r}')
+            raise AdapterError(f'create returned {status}.')
         data = json.loads(body)
-        return str(data['url'])
+        url = str(data['url'])
+        if headers['Authorization'].removeprefix('Bearer ') in url:
+            raise AdapterError('create returned an invalid Sprite URL.')
+        return url
 
     def write_file(
         self,
@@ -40,14 +58,19 @@ class SpritesAdapter:
         *,
         working_dir: str = '/home/sprite/app',
     ) -> None:
-        base = self._require()
         url = (
-            f'{base}/v1/sprites/{urllib.parse.quote(name)}/fs/write'
+            f'{API_BASE}/v1/sprites/{urllib.parse.quote(name)}/fs/write'
             f'?path={urllib.parse.quote(path)}&workingDir={urllib.parse.quote(working_dir)}'
         )
-        status, resp = _request(url, 'PUT', body=data, content_type='application/octet-stream')
+        status, _ = _request(
+            url,
+            'PUT',
+            body=data,
+            content_type='application/octet-stream',
+            headers=self._headers(),
+        )
         if status not in (200, 201, 204):
-            raise AdapterError(f'write_file returned {status}: {resp[:200]!r}')
+            raise AdapterError(f'write_file returned {status}.')
 
     def start_service(
         self,
@@ -59,30 +82,36 @@ class SpritesAdapter:
         env: dict[str, str],
         http_port: int,
     ) -> None:
-        base = self._require()
-        url = f'{base}/v1/sprites/{urllib.parse.quote(name)}/services/{urllib.parse.quote(service)}'
-        status, resp = _request(
+        url = f'{API_BASE}/v1/sprites/{urllib.parse.quote(name)}/services/{urllib.parse.quote(service)}'
+        status, _ = _request(
             url,
             'PUT',
             body=_json_body(
                 {'cmd': cmd, 'args': args, 'dir': directory, 'env': env, 'http_port': http_port}
             ),
             content_type='application/json',
+            headers=self._headers(),
         )
         if status not in (200, 201, 204):
-            raise AdapterError(f'start_service returned {status}: {resp[:200]!r}')
+            raise AdapterError(f'start_service returned {status}.')
 
     def destroy_room(self, name: str) -> None:
-        base = self._require()
-        status, resp = _request(f'{base}/v1/sprites/{urllib.parse.quote(name)}', 'DELETE')
+        status, _ = _request(
+            f'{API_BASE}/v1/sprites/{urllib.parse.quote(name)}',
+            'DELETE',
+            headers=self._headers(),
+        )
         if status != 204:
-            raise AdapterError(f'destroy returned {status}: {resp[:200]!r}')
+            raise AdapterError(f'destroy returned {status}.')
 
     def get_room(self, name: str) -> bool:
-        base = self._require()
-        status, _ = _request(f'{base}/v1/sprites/{urllib.parse.quote(name)}', 'GET')
+        status, _ = _request(
+            f'{API_BASE}/v1/sprites/{urllib.parse.quote(name)}',
+            'GET',
+            headers=self._headers(),
+        )
         if status == 200:
             return True
         if status == 404:
             return False
-        raise AdapterError(f'get returned {status}')
+        raise AdapterError(f'get returned {status}.')

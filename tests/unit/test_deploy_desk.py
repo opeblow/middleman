@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import subprocess
 from collections.abc import Sequence
+from pathlib import Path
 
 import pytest
 
 from scripts import deploy_desk
 
 _SECRET = 'ab' * 32
+_SPRITES_TOKEN = 'single-use-token-fixture'
 
 
 def set_deploy_env(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -19,6 +21,7 @@ def set_deploy_env(monkeypatch: pytest.MonkeyPatch) -> None:
 class RecordingRunner:
     def __init__(self) -> None:
         self.commands: list[list[str]] = []
+        self.uploaded_token: bytes | None = None
 
     def __call__(
         self,
@@ -31,6 +34,9 @@ class RecordingRunner:
         assert capture_output and text and not check
         copied = list(command)
         self.commands.append(copied)
+        if copied[1:3] == ['file', 'push'] and copied[-1:] == ['/home/sprite/.mm/sprites_token']:
+            local_token_path = Path(copied[-2])
+            self.uploaded_token = local_token_path.read_bytes()
         stdout = 'URL: https://mm-desk-org.sprites.app\n' if copied[1:3] == ['url', '-s'] else ''
         return subprocess.CompletedProcess(copied, 0, stdout=stdout, stderr='')
 
@@ -47,9 +53,23 @@ def test_deploy_uses_documented_cli_commands_and_never_prints_secrets(
         prompts.append(message)
         return True
 
-    assert deploy_desk.deploy_desk('sprite', confirm=confirm, runner=runner, output=output.append)
+    prompts_for_token: list[str] = []
+
+    def token_prompt(message: str) -> str:
+        prompts_for_token.append(message)
+        return _SPRITES_TOKEN
+
+    assert deploy_desk.deploy_desk(
+        'sprite',
+        confirm=confirm,
+        token_prompt=token_prompt,
+        runner=runner,
+        output=output.append,
+    )
     assert prompts
-    assert runner.commands[:4] == [
+    assert prompts_for_token == ['Sprites API token (hidden input): ']
+    assert runner.uploaded_token == _SPRITES_TOKEN.encode()
+    assert runner.commands[:6] == [
         ['sprite', 'create', 'mm-desk', '--skip-console'],
         [
             'sprite',
@@ -62,10 +82,30 @@ def test_deploy_uses_documented_cli_commands_and_never_prints_secrets(
             str(deploy_desk.SOURCE),
             '/home/sprite/app/',
         ],
+        [
+            'sprite',
+            'file',
+            'push',
+            '-s',
+            'mm-desk',
+            '-p',
+            runner.commands[2][-2],
+            '/home/sprite/.mm/sprites_token',
+        ],
+        [
+            'sprite',
+            'exec',
+            '-s',
+            'mm-desk',
+            '--',
+            'chmod',
+            '600',
+            '/home/sprite/.mm/sprites_token',
+        ],
         ['sprite', 'url', 'update', '--auth', 'public', '-s', 'mm-desk'],
         ['sprite', 'url', '-s', 'mm-desk'],
     ]
-    service = runner.commands[4]
+    service = runner.commands[6]
     assert service[:8] == [
         'sprite',
         'exec',
@@ -94,7 +134,10 @@ def test_deploy_uses_documented_cli_commands_and_never_prints_secrets(
         '8765',
         '--no-stream',
     ]
-    assert _SECRET not in '\n'.join(output)
+    all_commands = '\n'.join(' '.join(command) for command in runner.commands)
+    assert _SPRITES_TOKEN not in all_commands
+    assert _SPRITES_TOKEN not in '\n'.join(output)
+    assert _SPRITES_TOKEN not in service[service.index('--env') + 1]
     assert any('UNVERIFIED' in message for message in output)
 
 
@@ -107,6 +150,20 @@ def test_declining_confirmation_runs_no_cli_command() -> None:
     )
     assert runner.commands == []
     assert output == ['Cancelled; no Sprite was created.']
+
+
+def test_empty_token_stops_before_cli_or_file_creation() -> None:
+    runner = RecordingRunner()
+
+    with pytest.raises(RuntimeError, match='valid Sprites API token'):
+        deploy_desk.deploy_desk(
+            'sprite',
+            confirm=lambda _message: True,
+            token_prompt=lambda _message: '',
+            runner=runner,
+            output=lambda _message: None,
+        )
+    assert runner.commands == []
 
 
 def test_cli_failure_does_not_print_cli_output_or_secret(
@@ -128,7 +185,11 @@ def test_cli_failure_does_not_print_cli_output_or_secret(
     output: list[str] = []
     with pytest.raises(RuntimeError, match='create Sprite'):
         deploy_desk.deploy_desk(
-            'sprite', confirm=lambda _message: True, runner=failing_runner, output=output.append
+            'sprite',
+            confirm=lambda _message: True,
+            token_prompt=lambda _message: _SPRITES_TOKEN,
+            runner=failing_runner,
+            output=output.append,
         )
     assert _SECRET not in '\n'.join(output)
 

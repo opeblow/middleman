@@ -198,13 +198,13 @@ The desk reserves at most two active room rows. A user who is already active in 
 
 | Service | Intended use | Current evidence |
 |---|---|---|
-| Fly.io Sprites | Run the desk and create short-lived room Sprites through the Sprites API connector. | Adapter and local fake exist; live connector behavior is unverified. |
+| Fly.io Sprites | The desk calls the Sprites API directly using a token file available only on `mm-desk`; rooms are created with the `mm-` prefix. | Adapter and local fake exist; live API behavior is unverified. |
 | WorkOS AuthKit | Authenticate users using an authorization code and PKCE. | Adapter exists; endpoint and response shape require live verification. |
 | Deepgram | Transcribe uploaded audio and synthesize verdict speech. | Adapter exists; no live request verified. Typed text is handled separately by the room. |
 | Pinecone Starter | Suggest fixed-list conditions from spoken or typed text. | Real adapter is intentionally unverified and currently raises an error; local fake suggestions are tested. |
 | Box | Store and retrieve a receipt containing room metadata and outcome, not private limits. | Adapter exists; upload/read contract is unverified live. |
 
-Real-mode providers are reached through configured connector gateway URLs. Connector access policies and actual data handling must be verified in the deployment account before a live launch.
+Deepgram, Pinecone, and Box use connector gateway URLs resolved inside `mm-desk`. The desk calls `https://api.sprites.dev` directly with a bearer token stored at `/home/sprite/.mm/sprites_token` with mode `600`. That token must be restricted to Sprite names beginning `mm-` and expire within 30 days. It is supplied through hidden `getpass` input during desk deployment and is not placed in a command argument, service environment, room Sprite, logs, git, or app responses. The real API flow and token-file permissions still need live verification.
 
 ## Run locally
 
@@ -289,7 +289,6 @@ The application reads these names in `src/middleman/config.py`:
 | `DESK_URL` | Public desk base URL. |
 | `ROOM_BASE_URL` | Local fake room base URL. |
 | `MM_DB_PATH` | Desk SQLite path. |
-| `SPRITES_GATEWAY` | Sprites connector gateway URL. |
 | `DEEPGRAM_GATEWAY` | Deepgram connector gateway URL. |
 | `PINECONE_GATEWAY` | Pinecone connector gateway URL. |
 | `BOX_GATEWAY` | Box connector gateway URL. |
@@ -302,7 +301,7 @@ The application reads these names in `src/middleman/config.py`:
 
 ## Deploy and cleanup
 
-There is no verified deployment command yet. `scripts/deploy_desk.py` currently invokes `fly deploy`, which does not implement the documented Sprites deployment flow. `scripts/destroy_rooms.py` currently lists candidate rooms and does not delete them. `scripts/seed_pinecone.py` currently prints the fixed condition counts and does not seed a Pinecone index. Do not treat these scripts as operational deployment or cleanup tools.
+`scripts/deploy_desk.py` uses the authenticated `sprite` CLI to create `mm-desk`, push the app and a hidden-input Sprites token file, set the file mode to `600`, and start the service. Its CLI sequence is covered by fakes but is not verified against a real account. The token must be minted separately with an `mm-` name-prefix restriction and 30-day expiry. `scripts/destroy_rooms.py` currently lists candidate rooms and does not delete them. `scripts/seed_pinecone.py` currently prints the fixed condition counts and does not seed a Pinecone index. No live cloud resource was created for these changes.
 
 No live cloud resource was created as part of this repository verification. Do not run live deployment or destructive cleanup until the scripts and provider contracts are corrected and reviewed.
 

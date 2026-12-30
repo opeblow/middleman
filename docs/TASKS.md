@@ -8,7 +8,7 @@ Checkboxes with an acceptance test for each. Update as work progresses.
   - Acceptance: docs/PRD.md exists; root PRD.md gone; section 6.1 references docs/decisions/0001-*.md
 - [x] docs/decisions/0001-layout-and-lifecycle-corrections.md recorded
   - Acceptance: four corrections (room delete via desk; /api/hear ticket + 5 calls + 2 MB; Fly account timing; ROOM_KEY handling) present
-- [x] docs/SETUP.md written (Sprites 1; no fly apps/secrets/fly.dev; spikes use api.sprites.dev gateway)
+- [x] docs/SETUP.md written (Sprites 1; direct Sprites API token file on desk; sponsor connectors only)
   - Acceptance: numbered steps for Fly, WorkOS, Box, Pinecone, Deepgram; each connector has access policy + endpoint allow-list; Fly account last; [OPE] marks; common errors table
 - [x] docs/ARCHITECTURE.md written
   - Acceptance: Mermaid sequence diagrams for create, seal, verdict, destroy; state machine; data model; trust boundaries
@@ -22,7 +22,7 @@ Checkboxes with an acceptance test for each. Update as work progresses.
 
 ## STEP 2 — spikes (gate: all green or propose fallback + ask)
 
-- [ ] Spike: sprites-api connector creates, writes to, starts and deletes a Sprite
+- [ ] Spike: direct Sprites API calls from mm-desk using its restricted token file create, write, start and delete a room
   - Acceptance: real output; POST /v1/sprites, PUT fs/write, PUT service, DELETE, GET→404 all verified
 - [ ] Spike: Deepgram, Pinecone, Box each answer through their connector from inside a Sprite
   - Acceptance: real output from each sponsor inside a Sprite

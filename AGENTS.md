@@ -42,7 +42,7 @@ middleman/
 - Route handlers thin; logic in services or domain
 - Split any file approaching 250 lines
 - A room Sprite receives only the files it needs, never desk code or Box/Sprites access
-- No new dependency without asking; no key or token in code, Sprite env files, logs or git
+- No new dependency without asking. No key or token in code, command arguments, service environment, logs, or git. The Sprites API token is the explicit exception: it lives only in `/home/sprite/.mm/sprites_token` on `mm-desk`, mode `600`, limited to the `mm-` name prefix and expiring after 30 days. Rooms never receive it.
 
 ## Design rules
 - Landing page matches design-kit/reference-html/hero.html exactly: CSS values, text, positions; Canvas 1440x900; background #F6F7F9; text #0C0D10; box-sizing border-box; no page scroll

@@ -187,6 +187,9 @@ def test_room_sprite_bundle_is_started_from_app_directory(local_app: LocalApp) -
 
     assert sprite.service is not None
     assert sprite.service['dir'] == '/home/sprite/app'
+    assert 'SPRITES_API_TOKEN' not in sprite.service['env']
+    assert all('sprites_token' not in path for path in sprite.files)
+    assert 'middleman/adapters/sprites.py' not in sprite.files
     assert 'middleman/room/server.py' in sprite.files
     assert 'middleman/web/static/assets/speak.webp' in sprite.files
     assert 'middleman/web/static/assets/speak.png' in sprite.files

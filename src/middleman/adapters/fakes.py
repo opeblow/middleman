@@ -21,7 +21,7 @@ class FakeRoom:
 
 
 class FakeSpritesAdapter:
-    """In-memory stand-in for the sprites-api connector (local only, no Fly calls)."""
+    """In-memory stand-in for the direct Sprites API adapter (local only, no Fly calls)."""
 
     def __init__(self, room_base_url: str = 'http://localhost:8766', capacity: int = 2) -> None:
         self.room_base_url = room_base_url.rstrip('/')

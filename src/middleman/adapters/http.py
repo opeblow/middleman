@@ -20,10 +20,13 @@ def _request(
     *,
     body: bytes | None = None,
     content_type: str | None = None,
+    headers: dict[str, str] | None = None,
 ) -> tuple[int, bytes]:
     req = urllib.request.Request(url, data=body, method=method)
     if content_type:
         req.add_header('Content-Type', content_type)
+    for key, value in (headers or {}).items():
+        req.add_header(key, value)
     try:
         with urllib.request.urlopen(req, timeout=20) as resp:
             return resp.status, resp.read()

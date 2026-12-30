@@ -9,7 +9,6 @@ import sys
 from collections.abc import Callable
 
 _GATEWAYS = {
-    'SPRITES_GATEWAY': 'sprites-api',
     'DEEPGRAM_GATEWAY': 'deepgram',
     'PINECONE_GATEWAY': 'pinecone',
     'BOX_GATEWAY': 'box',
