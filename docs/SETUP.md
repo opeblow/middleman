@@ -11,7 +11,8 @@ Do these on Dec 30 only. Keep Sprite usage minimal ($1 credit / 7 days). Stop an
    - `deploy_desk.py` collects it with hidden input and stores it only at `/home/sprite/.mm/sprites_token` on `mm-desk`, mode `600`.
    - The real direct API path remains unverified until the lifecycle spike passes.
 2. **Create Fly/Sprites account (last before spikes) [OPE]**
-   - `sprite login`, `sprite create mm-desk`, `sprite url update --auth public`, record desk URL.
+   - Mint a Sprites API token restricted to the `mm-` name prefix with 30-day expiry.
+   - Run `python scripts/deploy_desk.py` to create `mm-desk` through the Sprites HTTP API, upload the app and token file, start the service, and record the desk URL.
    - Never enable always-on. Do not create extra Sprites.
 3. **Configure connectors in Fly dashboard only [OPE]**
    - `deepgram` (bring-your-own-key, allow `/v1/listen` `/v1/speak`, name prefix `mm-`).
@@ -38,18 +39,7 @@ Do these on Dec 30 only. Keep Sprite usage minimal ($1 credit / 7 days). Stop an
 2. `python -m venv .venv && .venv\Scripts\Activate.ps1` (Windows) or `source .venv/bin/activate`.
 3. `pip install -e ".[dev]"` â€” installs pytest, ruff, mypy and Playwright from `pyproject.toml`. Ask before installing anything else.
 4. Copy `.env.example` to `.env` and fill in names only. Never paste real secrets into this file outside your local machine; never commit it.
-5. Install the Sprites CLI (Sprites 1):
-
-   **Windows (x86-64):**
-   ```powershell
-   Invoke-WebRequest -Uri "https://sprites-binaries.t3.storage.dev/client/v0.0.1-rc48/sprite-windows-amd64.zip" -OutFile "sprite-windows-amd64.zip"
-   Expand-Archive sprite-windows-amd64.zip -DestinationPath $env:USERPROFILE\bin
-   [Environment]::SetEnvironmentVariable("Path", $env:Path + ";$env:USERPROFILE\bin", "User")
-   sprite upgrade
-   sprite --help
-   ```
-   For ARM64 Windows, replace `amd64` with `arm64` in the URL above.
-   Official command reference: https://docs.fly.io/sprites/sprites-1/cli/commands.md
+5. No Sprites CLI install or login is needed: `scripts/deploy_desk.py` uses only the Sprites HTTP API from Python's standard library and works on Windows PowerShell.
 
 ## 1. Sponsor accounts and keys (done first)
 
@@ -59,12 +49,12 @@ Get these accounts and copy the IDs/keys into your private env. None of them are
 **[OPE]** Create a WorkOS staging app at https://dashboard.workos.com.
 - Create an AuthKit configuration. No client secret (PKCE).
 - Redirect URIs: `<mm-desk-sprite-url>/auth/callback` (learned after step 3 creates mm-desk) and `http://localhost:8765/auth/callback` (for the spike).
-- Keep only the **Client ID** and **AuthKit URL**; WorkOS is not a Sprites connector here â€” no access policy or allow-list in the Fly dashboard.
+- Keep only the **Client ID**; `WORKOS_AUTHKIT_URL` defaults to `https://api.workos.com`. WorkOS is not a Sprites connector here â€” no access policy or allow-list in the Fly dashboard.
 
 | Config | Where to find it |
 |---|---|
 | `WORKOS_CLIENT_ID` | WorkOS dashboard â†’ AuthKit â†’ Configuration â†’ Client ID |
-| `WORKOS_AUTHKIT_URL` | WorkOS dashboard â†’ AuthKit â†’ Configuration â†’ AuthKit URL |
+| `WORKOS_AUTHKIT_URL` | `https://api.workos.com` (default; no override needed) |
 
 Verify: after step 3, the real mm-desk `/auth/login` flow; locally via the spike in step 6.
 
@@ -98,10 +88,8 @@ Verify: after step 3, the real mm-desk `/auth/login` flow; locally via the spike
 
 Create the Sprites account just before the spikes, after WorkOS, Deepgram, Pinecone and Box. The $1 credit lasts 7 days. Never enable always-on.
 
-1. `sprite login` â€” authenticate with Fly.io (official: https://docs.fly.io/sprites/sprites-1/cli/authentication.md).
-2. `sprite create mm-desk` â€” creates the long-lived desk Sprite (official: https://docs.fly.io/sprites/sprites-1/cli/commands.md).
-3. `sprite url update --auth public` â€” make the desk URL publicly accessible.
-4. `sprite info mm-desk` â€” record the desk URL; it becomes the WorkOS redirect base (`<desk-url>/auth/callback`).
+1. Mint a restricted Sprites API token (`mm-` prefix, 30-day expiry). No Sprites CLI login is required.
+2. Run `python scripts/deploy_desk.py` — it creates `mm-desk` through the Sprites HTTP API, makes the URL public, uploads the app and token file, starts the service, and prints the desk URL and WorkOS callback URI (`<desk-url>/auth/callback`).
 
 | Config | Where to find it |
 |---|---|
@@ -115,7 +103,7 @@ Open your organization â†’ Connectors â†’ Add connection for each prov
 
 ### Sprites API token (not a connector)
 
-Create a Sprites API token with the `mm-` name-prefix restriction and a 30-day expiry. `scripts/deploy_desk.py` reads it with `getpass` and writes it to `/home/sprite/.mm/sprites_token` on `mm-desk` with mode `600`. The token is not passed in CLI arguments or service environment. It must never be copied to a room Sprite, log, git, or application response. The scope and expiry are configured when the token is issued; the application cannot verify them.
+Create a Sprites API token with the `mm-` name-prefix restriction and a 30-day expiry. `scripts/deploy_desk.py` reads it with `getpass` and writes it to `/home/sprite/.mm/sprites_token` on `mm-desk` with mode `600`. The token is never written to a local file and is not passed in service environment. It must never be copied to a room Sprite, log, git, or application response. The scope and expiry are configured when the token is issued; the application cannot verify them.
 
 ### deepgram (bring-your-own-key)
 **[OPE]** Add connection â†’ **Deepgram**, paste `DEEPGRAM_API_KEY`.
@@ -146,7 +134,7 @@ sprite exec -s mm-desk -- python3 /home/sprite/app/spike_sponsors.py
 
 # spike_workos.py runs LOCALLY (real PKCE login + code exchange, no client secret):
 set WORKOS_CLIENT_ID=...
-set WORKOS_AUTHKIT_URL=...
+rem WORKOS_AUTHKIT_URL defaults to https://api.workos.com
 python spikes/spike_workos.py
 ```
 
@@ -156,9 +144,9 @@ Report real output. If any spike fails, propose a fallback and ask before procee
 
 ## 5. Deploy (unverified)
 
-After `sprite login`, set `MM_SECRET`, `WORKOS_CLIENT_ID`, and `WORKOS_AUTHKIT_URL`, then run `python scripts/deploy_desk.py` (or `python scripts/tasks.py deploy`). The helper asks for confirmation and then reads the restricted Sprites token with hidden input. It creates `mm-desk`, uploads `src/` and the token file, sets the token file to mode `600`, makes the URL public, reads its URL with the CLI, and starts the desk service. The desk resolves only Deepgram, Pinecone, and Box gateways inside the Sprite.
+Run `python scripts/deploy_desk.py` (or `python scripts/tasks.py deploy`). It asks for the restricted Sprites token with hidden input and `WORKOS_CLIENT_ID` with `input()`, uses `MM_SECRET` from the environment or generates one with `secrets.token_hex(32)`, defaults `WORKOS_AUTHKIT_URL` to `https://api.workos.com`, and asks for confirmation before calling the API. It creates `mm-desk` through `https://api.sprites.dev`, uploads every file under `src/middleman`, uploads the token file with mode `0600`, starts the desk service, polls `/health`, and prints the WorkOS callback URL. The desk resolves only Deepgram, Pinecone, and Box gateways inside the Sprite (with an API gateway-list fallback). No Sprites CLI or Fly CLI is used.
 
-**UNVERIFIED:** this deployment helper has only been tested with a recording fake. Do not treat it as a verified Sprites API path until the API spike is run and the resulting desk is checked in a browser.
+**UNVERIFIED:** this deployment helper has only been tested with fake HTTP.
 
 After a verified deployment: `curl <desk-url>/` â†’ landing page renders; sign in with WorkOS; create a room; two browsers reach a verdict; the room URL returns 404.
 

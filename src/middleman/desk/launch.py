@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -15,20 +16,54 @@ _GATEWAYS = {
 }
 
 
-def connector_gateway(provider: str) -> str:
-    """Resolve a connector in the Sprite without exposing its output in logs."""
-    result: subprocess.CompletedProcess[str] = subprocess.run(
-        ['sprite-env', 'connectors', 'find', provider],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+def _gateway_from_sprite_env(provider: str) -> str | None:
+    try:
+        result = subprocess.run(
+            ['sprite-env', 'connectors', 'find', provider],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except FileNotFoundError:
+        return None
     if result.returncode != 0:
-        raise RuntimeError(f'Connector lookup failed for {provider}.')
+        return None
     urls: list[str] = re.findall(r'https?://[^\s\"\'<>]+', result.stdout)
     if not urls:
-        raise RuntimeError(f'Connector lookup returned no gateway URL for {provider}.')
+        return None
     return urls[0].rstrip('.,;)')
+
+
+def _gateway_from_api_list(provider: str) -> str:
+    try:
+        result = subprocess.run(
+            ['curl', '-sS', 'https://api.sprites.dev/v1/gateway/list'],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except FileNotFoundError as exc:
+        raise RuntimeError(f'Connector lookup failed for {provider}.') from exc
+    if result.returncode != 0:
+        raise RuntimeError(f'Connector lookup failed for {provider}.')
+    try:
+        data = json.loads(result.stdout)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f'Connector lookup returned invalid data for {provider}.') from exc
+    for conn in data.get('connections', []):
+        if conn.get('provider') == provider:
+            value = str(conn.get('gateway_base_url', '')).strip()
+            if value:
+                return value.rstrip('/')
+    raise RuntimeError(f'Connector lookup failed for {provider}.')
+
+
+def connector_gateway(provider: str) -> str:
+    """Resolve a connector without exposing connector output in logs."""
+    gateway = _gateway_from_sprite_env(provider)
+    if gateway:
+        return gateway
+    return _gateway_from_api_list(provider)
 
 
 def launch(

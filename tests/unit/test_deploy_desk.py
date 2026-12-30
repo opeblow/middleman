@@ -1,212 +1,265 @@
 from __future__ import annotations
 
-import subprocess
-from collections.abc import Sequence
-from pathlib import Path
+import json
+from urllib.parse import unquote
 
 import pytest
 
 from scripts import deploy_desk
 
 _SECRET = 'ab' * 32
-_SPRITES_TOKEN = 'single-use-token-fixture'
+_TOKEN = 'sprites-secret-token'
 
 
-def set_deploy_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv('MM_SECRET', _SECRET)
-    monkeypatch.setenv('WORKOS_CLIENT_ID', 'client-id')
-    monkeypatch.setenv('WORKOS_AUTHKIT_URL', 'https://auth.example')
-
-
-class RecordingRunner:
+class FakeHTTP:
     def __init__(self) -> None:
-        self.commands: list[list[str]] = []
-        self.uploaded_token: bytes | None = None
+        self.calls: list[dict[str, object]] = []
+        self.responses: list[tuple[int, dict[str, str], bytes]] = []
 
-    def __call__(
-        self,
-        command: Sequence[str],
-        *,
-        capture_output: bool,
-        text: bool,
-        check: bool,
-    ) -> subprocess.CompletedProcess[str]:
-        assert capture_output and text and not check
-        copied = list(command)
-        self.commands.append(copied)
-        if copied[1:3] == ['file', 'push'] and copied[-1:] == ['/home/sprite/.mm/sprites_token']:
-            local_token_path = Path(copied[-2])
-            self.uploaded_token = local_token_path.read_bytes()
-        stdout = 'URL: https://mm-desk-org.sprites.app\n' if copied[1:3] == ['url', '-s'] else ''
-        return subprocess.CompletedProcess(copied, 0, stdout=stdout, stderr='')
+    def push(
+        self, status: int, body: dict | str | bytes, headers: dict[str, str] | None = None
+    ) -> None:
+        if isinstance(body, dict):
+            raw = json.dumps(body).encode()
+        elif isinstance(body, str):
+            raw = body.encode()
+        else:
+            raw = body
+        self.responses.append((status, headers or {}, raw))
+
+    def __call__(self, method: str, url: str, *, headers=None, body=None, timeout=30.0):
+        self.calls.append(
+            {
+                'method': method,
+                'url': url,
+                'headers': headers or {},
+                'body': body,
+                'timeout': timeout,
+            }
+        )
+        assert self.responses, f'unexpected call {method} {url}'
+        return self.responses.pop(0)
 
 
-def test_deploy_uses_documented_cli_commands_and_never_prints_secrets(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    set_deploy_env(monkeypatch)
-    runner = RecordingRunner()
-    output: list[str] = []
-    prompts: list[str] = []
+def test_deploy_happy_path_redacts_and_uploads(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv('MM_SECRET', raising=False)
+    monkeypatch.delenv('WORKOS_AUTHKIT_URL', raising=False)
+    monkeypatch.setattr(
+        deploy_desk,
+        '_collect_source_files',
+        lambda _s: [deploy_desk.ROOT / 'src' / 'middleman' / '__init__.py'],
+    )
+    out: list[str] = []
+    fake = FakeHTTP()
+    fake.push(201, {'url': 'https://mm-desk.example', 'backend': 'backend-1'})
+    fake.push(200, {'ok': True})
+    fake.push(200, {'mode': '0600'})
+    fake.push(
+        200,
+        {},
+        headers={'Content-Type': 'application/x-ndjson'},
+    )
+    fake.responses[-1] = (
+        200,
+        {'Content-Type': 'application/x-ndjson'},
+        b'{"type":"log","data":"starting"}\n{"type":"started"}\n',
+    )
+    fake.push(200, {'ok': True})
 
-    def confirm(message: str) -> bool:
-        prompts.append(message)
-        return True
+    result = deploy_desk.deploy_desk(
+        confirm=lambda _m: True,
+        token_prompt=lambda _m: _TOKEN,
+        client_id_prompt=lambda _m: 'client-123',
+        secret=_SECRET,
+        output=out.append,
+        http=fake,
+        sleep=lambda _s: None,
+        clock=(lambda t=[0.0]: t.__setitem__(0, t[0] + 1) or t[0]),
+    )
+    assert result is True
+    assert any('https://mm-desk.example' in line for line in out)
+    assert any('backend-1' in line for line in out)
+    assert any('https://mm-desk.example/auth/callback' in line for line in out)
 
-    prompts_for_token: list[str] = []
+    all_text = '\n'.join(out)
+    assert _TOKEN not in all_text
+    assert _SECRET not in all_text
 
-    def token_prompt(message: str) -> str:
-        prompts_for_token.append(message)
-        return _SPRITES_TOKEN
+    methods = [(c['method'], c['url']) for c in fake.calls]
+    assert ('POST', 'https://api.sprites.dev/v1/sprites') in methods
+    assert any(
+        m == 'PUT' and '/fs/write?' in u and 'path=middleman%2F__init__.py' in u for m, u in methods
+    )
+    token_call = [
+        c for c in fake.calls if '/home/sprite/.mm/sprites_token' in unquote(str(c['url']))
+    ][0]
+    assert 'mode=0600' in str(token_call['url'])
+    assert token_call['body'] == _TOKEN.encode()
+    service_call = [c for c in fake.calls if c['url'].endswith('/services/desk')][0]
+    service_body = json.loads(service_call['body'].decode())
+    assert service_body['env']['WORKOS_AUTHKIT_URL'] == 'https://api.workos.com'
+    assert service_body['env']['MM_SECRET'] == _SECRET
+    assert service_body['env']['WORKOS_CLIENT_ID'] == 'client-123'
+    assert 'Authorization' in token_call['headers']
 
+
+def test_existing_sprite_requires_confirmation(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(deploy_desk, '_collect_source_files', lambda _s: [])
+    fake = FakeHTTP()
+    fake.push(409, {'code': 'sprite_exists', 'message': 'exists'})
+    out: list[str] = []
+    answers = iter([True, False])
+    with pytest.raises(RuntimeError, match='existing mm-desk was not reused'):
+        deploy_desk.deploy_desk(
+            confirm=lambda _m: next(answers),
+            token_prompt=lambda _m: _TOKEN,
+            client_id_prompt=lambda _m: 'client-123',
+            secret=_SECRET,
+            output=out.append,
+            http=fake,
+        )
+    assert len(fake.calls) == 1
+
+
+def test_reuse_existing_sprite_updates_and_gets_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        deploy_desk,
+        '_collect_source_files',
+        lambda _s: [deploy_desk.ROOT / 'src' / 'middleman' / '__init__.py'],
+    )
+    fake = FakeHTTP()
+    fake.push(409, {'message': 'exists'})
+    fake.push(200, {'ok': True})  # PUT update
+    fake.push(200, {'url': 'https://mm-desk.example'})  # GET
+    fake.push(200, {'ok': True})  # upload file
+    fake.push(200, {'mode': '0600'})  # token upload
+    fake.push(200, {}, headers={'Content-Type': 'application/x-ndjson'})
+    fake.responses[-1] = (200, {'Content-Type': 'application/x-ndjson'}, b'{"type":"running"}\n')
+    fake.push(200, {'ok': True})
+
+    out: list[str] = []
     assert deploy_desk.deploy_desk(
-        'sprite',
-        confirm=confirm,
-        token_prompt=token_prompt,
-        runner=runner,
-        output=output.append,
+        confirm=lambda _m: True,
+        token_prompt=lambda _m: _TOKEN,
+        client_id_prompt=lambda _m: 'client-123',
+        secret=_SECRET,
+        output=out.append,
+        http=fake,
+        sleep=lambda _s: None,
+        clock=(lambda t=[0.0]: t.__setitem__(0, t[0] + 1) or t[0]),
     )
-    assert prompts
-    assert prompts_for_token == ['Sprites API token (hidden input): ']
-    assert runner.uploaded_token == _SPRITES_TOKEN.encode()
-    assert runner.commands[:6] == [
-        ['sprite', 'create', 'mm-desk', '--skip-console'],
-        [
-            'sprite',
-            'file',
-            'push',
-            '-s',
-            'mm-desk',
-            '-r',
-            '-p',
-            str(deploy_desk.SOURCE),
-            '/home/sprite/app/',
-        ],
-        [
-            'sprite',
-            'file',
-            'push',
-            '-s',
-            'mm-desk',
-            '-p',
-            runner.commands[2][-2],
-            '/home/sprite/.mm/sprites_token',
-        ],
-        [
-            'sprite',
-            'exec',
-            '-s',
-            'mm-desk',
-            '--',
-            'chmod',
-            '600',
-            '/home/sprite/.mm/sprites_token',
-        ],
-        ['sprite', 'url', 'update', '--auth', 'public', '-s', 'mm-desk'],
-        ['sprite', 'url', '-s', 'mm-desk'],
-    ]
-    service = runner.commands[6]
-    assert service[:8] == [
-        'sprite',
-        'exec',
-        '-s',
-        'mm-desk',
-        '--',
-        'sprite-env',
-        'services',
-        'create',
-    ]
-    assert service[8:] == [
-        'desk',
-        '--cmd',
-        'python3',
-        '--args',
-        '-m,middleman.desk.launch',
-        '--dir',
-        '/home/sprite/app',
-        '--env',
+    urls = [c['url'] for c in fake.calls]
+    assert 'https://api.sprites.dev/v1/sprites/mm-desk' in urls
+
+
+def test_failure_redacts_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(deploy_desk, '_collect_source_files', lambda _s: [])
+    fake = FakeHTTP()
+    fake.push(500, {'code': 'boom', 'message': f'bad {_TOKEN} {_SECRET}'})
+    with pytest.raises(RuntimeError) as exc:
+        deploy_desk.deploy_desk(
+            confirm=lambda _m: True,
+            token_prompt=lambda _m: _TOKEN,
+            client_id_prompt=lambda _m: 'client-123',
+            secret=_SECRET,
+            output=lambda _m: None,
+            http=fake,
+        )
+    msg = str(exc.value)
+    assert _TOKEN not in msg
+    assert _SECRET not in msg
+    assert 'HTTP status: 500' in msg
+    assert 'boom' in msg
+
+
+def test_unchanged_service_json_is_clear_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        deploy_desk,
+        '_collect_source_files',
+        lambda _s: [deploy_desk.ROOT / 'src' / 'middleman' / '__init__.py'],
+    )
+    fake = FakeHTTP()
+    fake.push(201, {'url': 'https://mm-desk.example', 'backend': 'b'})
+    fake.push(200, {'ok': True})
+    fake.push(200, {'mode': '0600'})
+    fake.push(200, {'status': 'unchanged', 'message': 'service unchanged'})
+    with pytest.raises(RuntimeError, match='unchanged'):
+        deploy_desk.deploy_desk(
+            confirm=lambda _m: True,
+            token_prompt=lambda _m: _TOKEN,
+            client_id_prompt=lambda _m: 'client-123',
+            secret=_SECRET,
+            output=lambda _m: None,
+            http=fake,
+            sleep=lambda _s: None,
+            clock=(lambda t=[0.0]: t.__setitem__(0, t[0] + 1) or t[0]),
+        )
+
+
+def test_service_stream_error_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        deploy_desk,
+        '_collect_source_files',
+        lambda _s: [deploy_desk.ROOT / 'src' / 'middleman' / '__init__.py'],
+    )
+    fake = FakeHTTP()
+    fake.push(201, {'url': 'https://mm-desk.example', 'backend': 'b'})
+    fake.push(200, {'ok': True})
+    fake.push(200, {'mode': '0600'})
+    fake.push(200, {}, headers={'Content-Type': 'application/x-ndjson'})
+    fake.responses[-1] = (
+        200,
+        {'Content-Type': 'application/x-ndjson'},
+        b'{"type":"log","data":"oops"}\n{"type":"error","data":"bad"}\n',
+    )
+    out: list[str] = []
+    with pytest.raises(RuntimeError, match='did not start cleanly'):
+        deploy_desk.deploy_desk(
+            confirm=lambda _m: True,
+            token_prompt=lambda _m: _TOKEN,
+            client_id_prompt=lambda _m: 'client-123',
+            secret=_SECRET,
+            output=out.append,
+            http=fake,
+            sleep=lambda _s: None,
+            clock=(lambda t=[0.0]: t.__setitem__(0, t[0] + 1) or t[0]),
+        )
+    assert any('oops' in line for line in out)
+
+
+def test_service_stream_exit_event_fails_and_redacts_logs(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        deploy_desk,
+        '_collect_source_files',
+        lambda _s: [deploy_desk.ROOT / 'src' / 'middleman' / '__init__.py'],
+    )
+    fake = FakeHTTP()
+    fake.push(201, {'url': 'https://mm-desk.example', 'backend': 'b'})
+    fake.push(200, {'ok': True})
+    fake.push(200, {'mode': '0600'})
+    fake.push(200, {}, headers={'Content-Type': 'application/x-ndjson'})
+    log = f'failed using {_TOKEN} and {_SECRET}'
+    fake.responses[-1] = (
+        200,
+        {'Content-Type': 'application/x-ndjson'},
         (
-            f'MM_MODE=real,MM_SECRET={_SECRET},DESK_URL=https://mm-desk-org.sprites.app,'
-            'MM_DB_PATH=desk.db,WORKOS_CLIENT_ID=client-id,'
-            'WORKOS_AUTHKIT_URL=https://auth.example'
-        ),
-        '--http-port',
-        '8765',
-        '--no-stream',
-    ]
-    all_commands = '\n'.join(' '.join(command) for command in runner.commands)
-    assert _SPRITES_TOKEN not in all_commands
-    assert _SPRITES_TOKEN not in '\n'.join(output)
-    assert _SPRITES_TOKEN not in service[service.index('--env') + 1]
-    assert any('UNVERIFIED' in message for message in output)
-
-
-def test_declining_confirmation_runs_no_cli_command() -> None:
-    runner = RecordingRunner()
-    output: list[str] = []
-
-    assert not deploy_desk.deploy_desk(
-        'sprite', confirm=lambda _message: False, runner=runner, output=output.append
+            json.dumps({'type': 'log', 'data': log})
+            + '\n'
+            + json.dumps({'type': 'exit', 'exit_code': 1})
+            + '\n'
+        ).encode(),
     )
-    assert runner.commands == []
-    assert output == ['Cancelled; no Sprite was created.']
-
-
-def test_empty_token_stops_before_cli_or_file_creation() -> None:
-    runner = RecordingRunner()
-
-    with pytest.raises(RuntimeError, match='valid Sprites API token'):
+    out: list[str] = []
+    with pytest.raises(RuntimeError, match='did not start cleanly'):
         deploy_desk.deploy_desk(
-            'sprite',
-            confirm=lambda _message: True,
-            token_prompt=lambda _message: '',
-            runner=runner,
-            output=lambda _message: None,
+            confirm=lambda _m: True,
+            token_prompt=lambda _m: _TOKEN,
+            client_id_prompt=lambda _m: 'client-123',
+            secret=_SECRET,
+            output=out.append,
+            http=fake,
+            sleep=lambda _s: None,
+            clock=(lambda t=[0.0]: t.__setitem__(0, t[0] + 1) or t[0]),
         )
-    assert runner.commands == []
-
-
-def test_cli_failure_does_not_print_cli_output_or_secret(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    set_deploy_env(monkeypatch)
-    secret_output = RecordingRunner()
-
-    def failing_runner(
-        command: Sequence[str],
-        *,
-        capture_output: bool,
-        text: bool,
-        check: bool,
-    ) -> subprocess.CompletedProcess[str]:
-        secret_output(command, capture_output=capture_output, text=text, check=check)
-        return subprocess.CompletedProcess(list(command), 1, stdout=_SECRET, stderr=_SECRET)
-
-    output: list[str] = []
-    with pytest.raises(RuntimeError, match='create Sprite'):
-        deploy_desk.deploy_desk(
-            'sprite',
-            confirm=lambda _message: True,
-            token_prompt=lambda _message: _SPRITES_TOKEN,
-            runner=failing_runner,
-            output=output.append,
-        )
-    assert _SECRET not in '\n'.join(output)
-
-
-def test_service_env_rejects_invalid_secret_before_spawn(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv('MM_SECRET', 'not-hex')
-    monkeypatch.setenv('WORKOS_CLIENT_ID', 'client-id')
-    monkeypatch.setenv('WORKOS_AUTHKIT_URL', 'https://auth.example')
-
-    with pytest.raises(RuntimeError, match='MM_SECRET'):
-        deploy_desk._service_env('https://mm-desk.example')
-
-
-def test_missing_cli_does_not_create_sprite(monkeypatch: pytest.MonkeyPatch, capsys) -> None:
-    monkeypatch.setattr(deploy_desk.shutil, 'which', lambda _name: None)
-
-    assert deploy_desk.main() == 1
-    assert 'sprite CLI is not installed' in capsys.readouterr().err
+    assert any('[REDACTED]' in line for line in out)
+    assert all(_TOKEN not in line and _SECRET not in line for line in out)

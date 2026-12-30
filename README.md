@@ -293,7 +293,7 @@ The application reads these names in `src/middleman/config.py`:
 | `PINECONE_GATEWAY` | Pinecone connector gateway URL. |
 | `BOX_GATEWAY` | Box connector gateway URL. |
 | `WORKOS_CLIENT_ID` | WorkOS client ID. |
-| `WORKOS_AUTHKIT_URL` | WorkOS AuthKit base URL. |
+| `WORKOS_AUTHKIT_URL` | WorkOS AuthKit base URL; defaults to `https://api.workos.com`. |
 
 ### Room settings
 
@@ -301,7 +301,7 @@ The application reads these names in `src/middleman/config.py`:
 
 ## Deploy and cleanup
 
-`scripts/deploy_desk.py` uses the authenticated `sprite` CLI to create `mm-desk`, push the app and a hidden-input Sprites token file, set the file mode to `600`, and start the service. Its CLI sequence is covered by fakes but is not verified against a real account. The token must be minted separately with an `mm-` name-prefix restriction and 30-day expiry. `scripts/destroy_rooms.py` currently lists candidate rooms and does not delete them. `scripts/seed_pinecone.py` currently prints the fixed condition counts and does not seed a Pinecone index. No live cloud resource was created for these changes.
+`scripts/deploy_desk.py` calls the Sprites HTTP API at `https://api.sprites.dev` directly from the Python standard library; no `sprite` or `fly` CLI is needed and it works on Windows PowerShell. It asks for the restricted Sprites token with hidden `getpass` input and `WORKOS_CLIENT_ID` with `input()`, uses `MM_SECRET` from the environment or generates one with `secrets.token_hex(32)`, defaults `WORKOS_AUTHKIT_URL` to `https://api.workos.com`, and asks for confirmation before calling the API. It creates or reuses `mm-desk`, uploads every file under `src/middleman`, uploads the token to `/home/sprite/.mm/sprites_token` with mode `0600`, starts the desk service, polls `/health`, and prints `<desk-url>/auth/callback` for WorkOS. Its HTTP flow is covered by fake HTTP tests but is not verified against a real account. The token must be minted separately with an `mm-` name-prefix restriction and 30-day expiry. `scripts/destroy_rooms.py` currently lists candidate rooms and does not delete them. `scripts/seed_pinecone.py` currently prints the fixed condition counts and does not seed a Pinecone index. No live cloud resource was created for these changes.
 
 No live cloud resource was created as part of this repository verification. Do not run live deployment or destructive cleanup until the scripts and provider contracts are corrected and reviewed.
 
