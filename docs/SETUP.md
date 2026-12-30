@@ -164,7 +164,7 @@ Report real output. If any spike fails, propose a fallback and ask before procee
 
 ## 5. Deploy (unverified)
 
-Run `python scripts/deploy_desk.py` (or `python scripts/tasks.py deploy`) after configuring real mode. It asks for confirmation, creates `mm-desk`, uploads the complete `middleman` package including templates and static assets, then starts `middleman.desk.server` from `/home/sprite/app`.
+After `sprite login`, set `MM_SECRET`, `WORKOS_CLIENT_ID`, and `WORKOS_AUTHKIT_URL`, then run `python scripts/deploy_desk.py` (or `python scripts/tasks.py deploy`). The helper asks for confirmation, creates `mm-desk`, uploads `src/` including templates and static assets, marks the URL public, reads its URL with the CLI, and starts the desk service. The desk resolves its Sprites, Deepgram, Pinecone, and Box gateway URLs inside the Sprite with `sprite-env connectors find`.
 
 **UNVERIFIED:** this deployment helper has only been tested with a recording fake. Do not treat it as a verified Sprites API path until the API spike is run and the resulting desk is checked in a browser.
 

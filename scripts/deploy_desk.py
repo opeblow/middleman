@@ -1,90 +1,163 @@
-"""Deploy the desk to a Sprites Sprite. This path is not verified against the real API."""
+"""Deploy mm-desk from a laptop with the authenticated Sprites CLI.
+
+UNVERIFIED: the command sequence is covered by fake-backed tests but has not
+been run against an authenticated Sprites account.
+"""
 
 from __future__ import annotations
 
+import os
+import re
+import shutil
+import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from middleman.adapters.base import SpriteAdapter
-from middleman.adapters.sprites import SpritesAdapter
-from middleman.config import Config
-
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGE = ROOT / 'src' / 'middleman'
+SOURCE = ROOT / 'src'
 DESK_NAME = 'mm-desk'
 WORKING_DIR = '/home/sprite/app'
+Runner = Callable[..., subprocess.CompletedProcess[str]]
 
 
-def desk_files() -> dict[str, bytes]:
-    """Return the complete Python package, including every desk template and static asset."""
-    files: dict[str, bytes] = {}
-    for source in sorted(PACKAGE.rglob('*')):
-        if source.is_file() and '__pycache__' not in source.parts and source.suffix != '.pyc':
-            relative = source.relative_to(PACKAGE).as_posix()
-            files[f'middleman/{relative}'] = source.read_bytes()
-    return files
+def _required_env(name: str) -> str:
+    value = os.environ.get(name, '').strip()
+    if not value:
+        raise RuntimeError(f'{name} must be configured before deployment.')
+    return value
+
+
+def _service_env(desk_url: str) -> str:
+    secret = _required_env('MM_SECRET')
+    try:
+        secret_bytes = bytes.fromhex(secret)
+    except ValueError as exc:
+        raise RuntimeError('MM_SECRET must be hex encoded.') from exc
+    if len(secret_bytes) < 32:
+        raise RuntimeError('MM_SECRET must contain at least 32 bytes.')
+
+    values = {
+        'MM_MODE': 'real',
+        'MM_SECRET': secret,
+        'DESK_URL': desk_url,
+        'MM_DB_PATH': 'desk.db',
+        'WORKOS_CLIENT_ID': _required_env('WORKOS_CLIENT_ID'),
+        'WORKOS_AUTHKIT_URL': _required_env('WORKOS_AUTHKIT_URL'),
+    }
+    if any(',' in value for value in values.values()):
+        raise RuntimeError('Desk environment values cannot contain commas.')
+    return ','.join(f'{key}={value}' for key, value in values.items())
+
+
+def _sprite_url(output: str) -> str:
+    urls = re.findall(r'https?://[^\s\"\'<>]+', output)
+    if not urls:
+        raise RuntimeError('sprite url did not return a URL.')
+    return urls[0].rstrip('.,;)')
+
+
+def _run_step(
+    runner: Runner, cli: str, step: str, args: Sequence[str]
+) -> subprocess.CompletedProcess[str]:
+    result = runner([cli, *args], capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        raise RuntimeError(f'{step} failed (exit code {result.returncode}).')
+    return result
 
 
 def deploy_desk(
-    sprites: SpriteAdapter,
-    config: Config,
+    cli: str,
     *,
     confirm: Callable[[str], bool],
+    runner: Runner = subprocess.run,
     output: Callable[[str], object] = print,
 ) -> bool:
-    """Create mm-desk, upload its runtime package and start its HTTP service."""
-    if config.mode != 'real':
-        raise RuntimeError('Desk Sprite deployment requires MM_MODE=real.')
-    if sprites.get_room(DESK_NAME):
-        raise RuntimeError('mm-desk already exists; refusing to overwrite it.')
-    output(
-        'UNVERIFIED: this Sprites desk deployment path has not been tested against the real API.'
-    )
+    """Create and configure mm-desk using only the authenticated sprite CLI."""
     if not confirm('Create mm-desk, upload the desk application, and start its service?'):
         output('Cancelled; no Sprite was created.')
         return False
 
-    desk_url = sprites.create_room(DESK_NAME)
-    for path, data in desk_files().items():
-        sprites.write_file(DESK_NAME, path, data, working_dir=WORKING_DIR)
+    created = False
+    step = 'create Sprite'
+    try:
+        _run_step(runner, cli, step, ['create', DESK_NAME, '--skip-console'])
+        created = True
 
-    service_env = {
-        'MM_MODE': 'real',
-        'MM_SECRET': config.secret.hex(),
-        'DESK_URL': desk_url.rstrip('/'),
-        'MM_DB_PATH': 'desk.db',
-        'SPRITES_GATEWAY': config.sprites_gateway,
-        'DEEPGRAM_GATEWAY': config.deepgram_gateway,
-        'PINECONE_GATEWAY': config.pinecone_gateway,
-        'BOX_GATEWAY': config.box_gateway,
-        'WORKOS_CLIENT_ID': config.workos_client_id,
-        'WORKOS_AUTHKIT_URL': config.workos_authkit_url,
-    }
-    sprites.start_service(
-        DESK_NAME,
-        'desk',
-        'python3',
-        ['-m', 'middleman.desk.server'],
-        WORKING_DIR,
-        service_env,
-        8765,
-    )
-    output(f'UNVERIFIED: mm-desk service configured at {desk_url}')
+        step = 'upload desk files'
+        _run_step(
+            runner,
+            cli,
+            step,
+            ['file', 'push', '-s', DESK_NAME, '-r', '-p', str(SOURCE), f'{WORKING_DIR}/'],
+        )
+
+        step = 'make desk URL public'
+        _run_step(runner, cli, step, ['url', 'update', '--auth', 'public', '-s', DESK_NAME])
+
+        step = 'read desk URL'
+        info = _run_step(runner, cli, step, ['url', '-s', DESK_NAME])
+        desk_url = _sprite_url(info.stdout)
+
+        step = 'start desk service'
+        env = _service_env(desk_url)
+        _run_step(
+            runner,
+            cli,
+            step,
+            [
+                'exec',
+                '-s',
+                DESK_NAME,
+                '--',
+                'sprite-env',
+                'services',
+                'create',
+                'desk',
+                '--cmd',
+                'python3',
+                '--args',
+                '-m,middleman.desk.launch',
+                '--dir',
+                WORKING_DIR,
+                '--env',
+                env,
+                '--http-port',
+                '8765',
+                '--no-stream',
+            ],
+        )
+    except Exception as exc:
+        if created:
+            output(f'Deployment stopped after creating mm-desk during {step}; inspect the Sprite.')
+        else:
+            output(f'Deployment stopped during {step}; verify mm-desk before retrying.')
+        raise RuntimeError(f'Desk deployment failed during {step}.') from exc
+
+    output(f'UNVERIFIED: mm-desk deployment configured at {desk_url}')
     return True
 
 
 def main() -> int:
-    config = Config.from_env()
-    sprites = SpritesAdapter(config.sprites_gateway)
+    cli = shutil.which('sprite')
+    if cli is None:
+        print('The sprite CLI is not installed or not on PATH.', file=sys.stderr)
+        return 1
+
+    try:
+        # Validate local-only settings before asking for confirmation or creating anything.
+        _service_env('https://pending.invalid')
+    except RuntimeError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
 
     def ask(message: str) -> bool:
         return input(f'{message} [y/N] ').strip().lower() in {'y', 'yes'}
 
     try:
-        return 0 if deploy_desk(sprites, config, confirm=ask) else 1
-    except Exception as exc:
-        print(f'Desk Sprite deployment failed: {exc}', file=sys.stderr)
+        return 0 if deploy_desk(cli, confirm=ask) else 1
+    except RuntimeError as exc:
+        print(str(exc), file=sys.stderr)
         return 1
 
 
