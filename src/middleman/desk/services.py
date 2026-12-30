@@ -108,10 +108,11 @@ class DeskService:
                 'DEEPGRAM_GATEWAY': self.config.deepgram_gateway,
                 'PINECONE_GATEWAY': self.config.pinecone_gateway,
                 'PINECONE_TEXT_FIELD': self.config.pinecone_text_field,
+                'PYTHONUNBUFFERED': '1',
             }
             self.adapters.sprites.start_service(
                 sprite_name,
-                'room',
+                'http',
                 'python3',
                 ['-m', 'middleman.room.server'],
                 '/home/sprite/app',

@@ -117,6 +117,7 @@ def _desk_env(
     return {
         'MM_MODE': 'real',
         'PYTHONUNBUFFERED': '1',
+        'PORT': '8080',
         'MM_SECRET': secret,
         'DESK_URL': desk_url,
         'MM_DB_PATH': 'desk.db',
@@ -349,13 +350,13 @@ def _start_service(
             'args': ['-m', 'middleman.desk.launch'],
             'dir': WORKING_DIR,
             'env': env,
-            'http_port': 8765,
+            'http_port': 8080,
         }
     )
     status, headers, resp_body = _api_request(
         http,
         'PUT',
-        f'/v1/sprites/{DESK_NAME}/services/desk',
+        f'/v1/sprites/{DESK_NAME}/services/http',
         token,
         step=step,
         secrets_to_redact=secrets_to_redact,
@@ -404,7 +405,7 @@ def _report_service_state(
         status, _, body = _api_request(
             http,
             'GET',
-            f'/v1/sprites/{DESK_NAME}/services/desk',
+            f'/v1/sprites/{DESK_NAME}/services/http',
             token,
             step='read desk service state',
             secrets_to_redact=secrets_to_redact,
@@ -513,17 +514,29 @@ def deploy_desk(
     )
     output('Uploaded desk token file with mode 0600.')
 
-    try:
-        _api_request(
+    for old_service in ('desk', 'http'):
+        try:
+            _api_request(
+                http,
+                'POST',
+                f'/v1/sprites/{DESK_NAME}/services/{old_service}/stop',
+                sprites_token,
+                step=f'stop {old_service} service',
+                secrets_to_redact=secrets_to_redact,
+                timeout=30.0,
+            )
+        except Exception:
+            pass
+        status, _, body = _api_request(
             http,
             'DELETE',
-            f'/v1/sprites/{DESK_NAME}/services/desk',
+            f'/v1/sprites/{DESK_NAME}/services/{old_service}',
             sprites_token,
-            step='delete desk service',
+            step=f'delete {old_service} service',
             secrets_to_redact=secrets_to_redact,
         )
-    except Exception:
-        pass
+        if status not in (200, 202, 204, 404):
+            raise _fail(f'delete {old_service} service', status, body, secrets_to_redact)
     env = _desk_env(desk_url, workos_client_id, workos_authkit_url, mm_secret)
     _start_service(http, sprites_token, env=env, secrets_to_redact=secrets_to_redact, output=output)
 

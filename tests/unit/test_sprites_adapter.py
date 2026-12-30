@@ -45,6 +45,7 @@ def test_write_file_calls_direct_api_with_token_file_and_working_directory(
     assert parse_qs(urlsplit(url).query) == {
         'path': ['middleman/room/server.py'],
         'workingDir': ['/home/sprite/app'],
+        'mkdirParents': ['true'],
     }
     assert method == 'PUT'
     assert body == b'pass'

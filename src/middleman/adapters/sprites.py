@@ -60,7 +60,7 @@ class SpritesAdapter:
     ) -> None:
         url = (
             f'{API_BASE}/v1/sprites/{urllib.parse.quote(name)}/fs/write'
-            f'?path={urllib.parse.quote(path)}&workingDir={urllib.parse.quote(working_dir)}'
+            f'?path={urllib.parse.quote(path)}&workingDir={urllib.parse.quote(working_dir)}&mkdirParents=true'
         )
         status, _ = _request(
             url,
