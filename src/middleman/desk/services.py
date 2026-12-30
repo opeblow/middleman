@@ -107,6 +107,7 @@ class DeskService:
                 'MODE': mode,
                 'DEEPGRAM_GATEWAY': self.config.deepgram_gateway,
                 'PINECONE_GATEWAY': self.config.pinecone_gateway,
+                'PINECONE_TEXT_FIELD': self.config.pinecone_text_field,
             }
             self.adapters.sprites.start_service(
                 sprite_name,

@@ -16,6 +16,7 @@ class Config:
     secret: bytes = b''
     deepgram_gateway: str = ''
     pinecone_gateway: str = ''
+    pinecone_text_field: str = 'text'
     box_gateway: str = ''
     workos_client_id: str = ''
     workos_authkit_url: str = ''
@@ -55,6 +56,7 @@ class Config:
             secret=secret,
             deepgram_gateway=os.environ.get('DEEPGRAM_GATEWAY', ''),
             pinecone_gateway=os.environ.get('PINECONE_GATEWAY', ''),
+            pinecone_text_field=os.environ.get('PINECONE_TEXT_FIELD', 'text').strip() or 'text',
             box_gateway=os.environ.get('BOX_GATEWAY', ''),
             workos_client_id=os.environ.get('WORKOS_CLIENT_ID', ''),
             workos_authkit_url=os.environ.get('WORKOS_AUTHKIT_URL', ''),

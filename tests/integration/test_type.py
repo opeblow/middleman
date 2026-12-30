@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import urllib.parse
 
+import pytest
+
 from .conftest import LocalApp
 from .test_flow import call, sign_in
 
@@ -49,6 +51,38 @@ def test_typed_input_does_not_call_deepgram(
     assert 'pets' in data['conditions']
     # Deepgram listen was never called for typed input.
     assert list(app.bundle.deepgram.listen_calls) == before
+
+
+def test_typed_pinecone_failure_logs_short_redacted_warning(
+    local_app: LocalApp, caplog: pytest.LogCaptureFixture
+) -> None:
+    app = local_app
+    alice = sign_in(app, 'alice')
+    status, _, body = call(
+        app,
+        'POST',
+        f'{app.desk_url}/api/rooms',
+        json.dumps({'mode': 'rent', 'role': 'tenant'}).encode(),
+        {**alice, 'Content-Type': 'application/json'},
+    )
+    assert status == 201, body
+    created = json.loads(body)
+    ticket = _ticket(app, alice, created['id'])
+    app.bundle.pinecone.fail = True
+
+    secret_text = '850,000 secret-limit'
+    with caplog.at_level('WARNING', logger='middleman.room.services'):
+        status, _, _ = call(
+            app,
+            'POST',
+            f'{created["sprite_url"]}api/type',
+            json.dumps({'ticket': ticket, 'text': secret_text}).encode(),
+            {'Content-Type': 'application/json'},
+        )
+    assert status == 200
+    warnings = [r.message for r in caplog.records if r.levelname == 'WARNING']
+    assert warnings == ['Pinecone suggestions unavailable; using full condition list']
+    assert all(secret_text not in w and 'pinecone down' not in w for w in warnings)
 
 
 def test_typed_pinecone_failure_returns_full_condition_list(
@@ -151,3 +185,28 @@ def test_typed_count_limit(local_app: LocalApp) -> None:
         {'Content-Type': 'application/json'},
     )
     assert status == 429
+
+
+def test_room_env_receives_pinecone_text_field(local_app: LocalApp) -> None:
+    app = local_app
+    alice = sign_in(app, 'alice')
+    status, _, body = call(
+        app,
+        'POST',
+        f'{app.desk_url}/api/rooms',
+        json.dumps({'mode': 'rent', 'role': 'tenant'}).encode(),
+        {**alice, 'Content-Type': 'application/json'},
+    )
+    assert status == 201, body
+    created = json.loads(body)
+    sprite_name = f'mm-room-{created["id"]}'
+    env = app.sprites.rooms[sprite_name].service['env']
+    assert env == {
+        'ROOM_ID': created['id'],
+        'ROOM_KEY': env['ROOM_KEY'],
+        'DESK_URL': app.desk_url,
+        'MODE': 'rent',
+        'DEEPGRAM_GATEWAY': '',
+        'PINECONE_GATEWAY': '',
+        'PINECONE_TEXT_FIELD': 'text',
+    }

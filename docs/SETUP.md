@@ -68,7 +68,7 @@ Verify: after step 3, the real mm-desk `/auth/login` flow; locally via the spike
 
 ### Pinecone Starter — condition suggestions
 **[OPE]** Create a Pinecone Starter index at https://console.pinecone.io.
-- Free starter index. Model: `llama-text-embed-v2` (hosted inference — confirm the exact embed path in Pinecone console; not yet confirmed against Pinecone docs).
+- Legacy integrated index with hosted inference (`llama-text-embed-v2`), matching the `text` record field (`PINECONE_TEXT_FIELD` default).
 - Name the index `middleman-conditions`.
 
 | Config | Where to find it |
@@ -111,7 +111,7 @@ Create a Sprites API token with the `mm-` name-prefix restriction and a 30-day e
 
 ### pinecone (bring-your-own-key)
 **[OPE]** Add connection → **Pinecone**, paste `PINECONE_API_KEY`.
-- **Access policy:** Name Prefix `mm-` (room Sprites need Pinecone too). Allowed endpoints: your index host paths (`/v1/embed`, `/v1/query` — confirm exact Pinecone hosted-inference paths in Pinecone console).
+- **Access policy:** Name Prefix `mm-` (room Sprites need Pinecone too). Allowed endpoints: `/indexes/middleman-conditions/records/namespaces/*/upsert` and `/indexes/middleman-conditions/records/namespaces/*/search`, with header `X-Pinecone-Api-Version: 2026-10`.
 
 ### box (OAuth connector)
 **[OPE]** Add connection → **Box** (OAuth flow: consent screen in a new tab; approve; Sprites stores the token encrypted). No JWT, no keypair, no custom app unless the detail page requires one.

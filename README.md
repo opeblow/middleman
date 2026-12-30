@@ -13,8 +13,23 @@ Brand assets: [SVG logo](assets/middleman-logo.svg) · [SVG favicon](assets/favi
 
 The Middleman helps two people check whether their private limits overlap without either person sending a limit to the long-lived desk. Each browser sends its limit directly to a temporary room. The room applies deterministic rules and reports the result to the desk. This repository is a Hack-mas 2026 prototype; real-provider and live Sprite operation have not been verified, so do not use it for binding financial, employment, housing, or personal decisions.
 
+## How it meets the Hack-mas rules
+
+| Rule | Evidence here | Status |
+|---|---|---|
+| Built during Dec 26 to Jan 1 | Commit history starts on 28 December 2026 and continues through 30 December 2026 (`git log`); the PRD is dated 28 December 2026 (`docs/PRD.md`). | Within the build window; remaining work through 1 January: pending. |
+| An agent running on Fly.io Sprites | `scripts/deploy_desk.py` deploys `mm-desk` through the Sprites HTTP API. `src/middleman/desk/services.py` creates a disposable `mm-room-*` Sprite, writes only the room files, and starts `middleman.room.server`; `src/middleman/room/services.py` runs the interaction and deletes the Sprite after the signed answer is reported. | Implemented, tested with fakes; verified live: pending. |
+| Uses Sprites connectors | `src/middleman/desk/launch.py` resolves Deepgram, Pinecone, and Box gateway URLs; `src/middleman/adapters/deepgram.py`, `src/middleman/adapters/pinecone.py`, and `src/middleman/adapters/box.py` call those gateways with no provider API key in our code. `docs/SETUP.md` records the dashboard connector setup. | Implemented, tested with fakes; verified live: pending. |
+| Code, demo, and short description | Code is this checkout; the one-sentence description and social post are in `docs/SUBMISSION.md`; local fake-mode screenshots are under `assets/`. | Code and short description: present; public repo link, live app, and demo video: pending. |
+
+### Why it is an agent
+
+The Middleman acts on its own inside a disposable Sprite: it **listens** to a spoken limit (Deepgram), **suggests** relevant conditions from a fixed list (Pinecone), **applies** deterministic overlap and condition rules (Python), **reports** only the signed answer to the desk, and then has its temporary room **destroyed**. **No LLM makes the decision** — the outcome comes from pure deterministic code in `src/middleman/domain/rules.py`.
+
 ## Contents
 
+- [How it meets the Hack-mas rules](#how-it-meets-the-hack-mas-rules)
+  - [Why it is an agent](#why-it-is-an-agent)
 - [What it does](#what-it-does)
   - [Modes and outcomes](#modes-and-outcomes)
   - [What it does not do](#what-it-does-not-do)
@@ -84,7 +99,7 @@ Status below distinguishes local evidence from live service evidence. Passing fa
 | Desk and room flow | Tested with fakes | Local tests exercise room creation, joining, sealing, result delivery, and secrecy checks. |
 | Audio upload and transcription adapter | Implemented; live unverified | Sends raw bytes with their content type and requests Deepgram smart formatting; no real request has been made. |
 | WorkOS AuthKit adapter | Implemented; live unverified | No real sign-in has been completed against WorkOS. |
-| Pinecone suggestions | Not operational in real mode | Adapter intentionally reports its gateway contract as unverified. |
+| Pinecone suggestions | Implemented; live unverified | Uses the 2026-10 Records API search and NDJSON upsert against the connector gateway with fake HTTP tests; no live request has been made. |
 | Box receipts | Implemented; live unverified | No real upload or read has been confirmed. |
 | Sprites room lifecycle | Implemented; live unverified | No live Sprite has been created or destroyed in this verification. |
 | Production operation | Not verified | No production deployment, monitoring, or recovery exercise is claimed. |
@@ -165,7 +180,7 @@ flowchart LR
     B -->|private response and audio| R
     R -->|signed outcome only| D
     R -->|transcription request| G[Deepgram]
-    R -.->|condition suggestions; adapter unverified| P[Pinecone]
+    R -.->|condition suggestions| P[Pinecone]
     D -->|receipt metadata; adapter unverified live| X[Box]
     D -->|create and destroy room; unverified live| S[Sprites API]
 ```
@@ -196,13 +211,13 @@ The desk reserves at most two active room rows. A user who is already active in 
 
 ## Sponsor services
 
-| Service | Intended use | Current evidence |
-|---|---|---|
-| Fly.io Sprites | The desk calls the Sprites API directly using a token file available only on `mm-desk`; rooms are created with the `mm-` prefix. | Adapter and local fake exist; live API behavior is unverified. |
-| WorkOS AuthKit | Authenticate users using an authorization code and PKCE. | Adapter exists; endpoint and response shape require live verification. |
-| Deepgram | Transcribe uploaded audio and synthesize verdict speech. | Adapter exists; no live request verified. Typed text is handled separately by the room. |
-| Pinecone Starter | Suggest fixed-list conditions from spoken or typed text. | Real adapter is intentionally unverified and currently raises an error; local fake suggestions are tested. |
-| Box | Store and retrieve a receipt containing room metadata and outcome, not private limits. | Adapter exists; upload/read contract is unverified live. |
+| Service | What it does here | Implementation | Status |
+|---|---|---|---|
+| Sprites | Desk calls `https://api.sprites.dev` directly using a token file on `mm-desk`; creates and destroys `mm-room-*` Sprite rooms. | `src/middleman/adapters/sprites.py`, `src/middleman/desk/services.py`, `scripts/deploy_desk.py` | Tested with fakes; verified live: pending. |
+| Box | Stores and retrieves a receipt containing room metadata and outcome, not private limits. | `src/middleman/adapters/box.py` | Tested with fakes; verified live: pending. |
+| Pinecone | Suggests conditions from spoken or typed text against the seeded fixed list, one namespace per mode. | `src/middleman/adapters/pinecone.py`, `scripts/seed_pinecone.py` | Tested with fakes (fake HTTP); verified live: pending. |
+| WorkOS | Authenticates users with an authorization code and PKCE, no client secret. | `src/middleman/adapters/workos.py` | Tested with fakes; verified live: pending. |
+| Deepgram | Transcribes uploaded audio and synthesizes verdict speech. | `src/middleman/adapters/deepgram.py` | Tested with fakes; verified live: pending. |
 
 Deepgram, Pinecone, and Box use connector gateway URLs resolved inside `mm-desk`. The desk calls `https://api.sprites.dev` directly with a bearer token stored at `/home/sprite/.mm/sprites_token` with mode `600`. That token must be restricted to Sprite names beginning `mm-` and expire within 30 days. It is supplied through hidden `getpass` input during desk deployment and is not placed in a command argument, service environment, room Sprite, logs, git, or app responses. The real API flow and token-file permissions still need live verification.
 
@@ -269,6 +284,7 @@ Browser tests are available through `python scripts/tasks.py e2e` when Playwrigh
 - Concurrent invite claims permit one second participant; per-user room creation has a local rate cap.
 - Cancellation requires the creator's signed-in session and a valid CSRF token.
 - Receipt download can be retried after Box recovers; verdict reporting resumes from persisted seals after a room process restart.
+- Pinecone Records API search and NDJSON condition seeding use fake HTTP tests, including redacted error handling and fallback warning logs.
 
 These tests do not prove provider compatibility, cloud access policy, or Sprite deletion on a live account.
 
@@ -291,17 +307,18 @@ The application reads these names in `src/middleman/config.py`:
 | `MM_DB_PATH` | Desk SQLite path. |
 | `DEEPGRAM_GATEWAY` | Deepgram connector gateway URL. |
 | `PINECONE_GATEWAY` | Pinecone connector gateway URL. |
+| `PINECONE_TEXT_FIELD` | Record field name used for the seeded condition text; defaults to `text`. |
 | `BOX_GATEWAY` | Box connector gateway URL. |
 | `WORKOS_CLIENT_ID` | WorkOS client ID. |
 | `WORKOS_AUTHKIT_URL` | WorkOS AuthKit base URL; defaults to `https://api.workos.com`. |
 
 ### Room settings
 
-`ROOM_ID`, `ROOM_KEY`, `MODE`, `DESK_URL`, `DEEPGRAM_GATEWAY`, and `PINECONE_GATEWAY` are supplied to each room by the desk when it starts the service. `ROOM_KEY` is a per-room signing key. Do not commit actual secrets. Real mode is not a supported production deployment while provider contracts remain unverified.
+`ROOM_ID`, `ROOM_KEY`, `MODE`, `DESK_URL`, `DEEPGRAM_GATEWAY`, `PINECONE_GATEWAY`, and `PINECONE_TEXT_FIELD` are supplied to each room by the desk when it starts the service. `ROOM_KEY` is a per-room signing key. Do not commit actual secrets. Real mode is not a supported production deployment while provider contracts remain unverified.
 
 ## Deploy and cleanup
 
-`scripts/deploy_desk.py` calls the Sprites HTTP API at `https://api.sprites.dev` directly from the Python standard library; no `sprite` or `fly` CLI is needed and it works on Windows PowerShell. It asks for the restricted Sprites token with hidden `getpass` input and `WORKOS_CLIENT_ID` with `input()`, uses `MM_SECRET` from the environment or generates one with `secrets.token_hex(32)`, defaults `WORKOS_AUTHKIT_URL` to `https://api.workos.com`, and asks for confirmation before calling the API. It creates or reuses `mm-desk`, uploads every file under `src/middleman`, uploads the token to `/home/sprite/.mm/sprites_token` with mode `0600`, starts the desk service, polls `/health`, and prints `<desk-url>/auth/callback` for WorkOS. Its HTTP flow is covered by fake HTTP tests but is not verified against a real account. The token must be minted separately with an `mm-` name-prefix restriction and 30-day expiry. `scripts/destroy_rooms.py` currently lists candidate rooms and does not delete them. `scripts/seed_pinecone.py` currently prints the fixed condition counts and does not seed a Pinecone index. No live cloud resource was created for these changes.
+`scripts/deploy_desk.py` calls the Sprites HTTP API at `https://api.sprites.dev` directly from the Python standard library; no `sprite` or `fly` CLI is needed and it works on Windows PowerShell. It asks for the restricted Sprites token with hidden `getpass` input and `WORKOS_CLIENT_ID` with `input()`, uses `MM_SECRET` from the environment or generates one with `secrets.token_hex(32)`, defaults `WORKOS_AUTHKIT_URL` to `https://api.workos.com`, and asks for confirmation before calling the API. It creates or reuses `mm-desk`, uploads every file under `src/middleman`, uploads the token to `/home/sprite/.mm/sprites_token` with mode `0600`, starts the desk service, polls `/health`, and prints `<desk-url>/auth/callback` for WorkOS. Its HTTP flow is covered by fake HTTP tests but is not verified against a real account. The token must be minted separately with an `mm-` name-prefix restriction and 30-day expiry. `scripts/destroy_rooms.py` currently lists candidate rooms and does not delete them. `scripts/seed_pinecone.py` and `mm-desk` startup seed `middleman-conditions` with the fixed condition list via the 2026-10 NDJSON upsert (one namespace per mode, never user text). No live cloud resource was created for these changes.
 
 No live cloud resource was created as part of this repository verification. Do not run live deployment or destructive cleanup until the scripts and provider contracts are corrected and reviewed.
 
@@ -312,7 +329,7 @@ No live cloud resource was created as part of this repository verification. Do n
 - The design sends private responses from browser to room; the desk should receive only the outcome. Local secrecy tests cover desk database and responses, but this is not a guarantee about every live provider or infrastructure operator.
 - Room state and signing material exist on the room/desk during the workflow. A Sprite operator may be able to inspect room data before deletion.
 - Audio is sent to Deepgram in real mode. Provider retention and processing are governed by that provider's terms and settings.
-- Conditions may be sent to Pinecone for suggestions if a working real adapter is configured. The current real adapter is unverified.
+- User text is sent to Pinecone as a search query for condition suggestions; only the fixed condition list is seeded. Pinecone live behavior is unverified.
 - Receipt content is intended to contain room ID, mode, outcome, and timestamps, not limits. Box behavior has not been verified live.
 - The code has security controls such as signed tickets, CSRF checks, bounded audio, and session cookies, but a full independent security review has not been completed.
 
@@ -330,7 +347,7 @@ Planned work, subject to verification and available time:
 
 - Verify real Sprites, WorkOS, Deepgram, Pinecone, and Box contracts without exposing secrets.
 - Make creation, joining, sealing, callbacks, receipts, and destruction safe under retries and concurrent requests.
-- Replace deployment and cleanup placeholders with verified Sprites operations.
+- Verify the deployment, seeding, and cleanup scripts against a live Sprites account.
 - Add monitoring, alerting, abuse protection, and recovery procedures.
 - Support more than two concurrent rooms only when the infrastructure plan supports it.
 - Evaluate a managed database and multiple desk instances when there is a measured need.

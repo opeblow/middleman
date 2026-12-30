@@ -36,6 +36,7 @@ class DeepgramAdapter(Protocol):
 
 class PineconeAdapter(Protocol):
     def suggest(self, mode: Mode, text: str) -> list[tuple[str, float]]: ...
+    def seed(self) -> None: ...
 
 
 class BoxAdapter(Protocol):

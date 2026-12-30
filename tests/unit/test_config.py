@@ -39,6 +39,13 @@ def test_real_mode_accepts_complete_settings(monkeypatch: pytest.MonkeyPatch) ->
     assert Config.from_env().mode == 'real'
 
 
+def test_pinecone_text_field_defaults_and_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv('PINECONE_TEXT_FIELD', raising=False)
+    assert Config.from_env().pinecone_text_field == 'text'
+    monkeypatch.setenv('PINECONE_TEXT_FIELD', 'chunk_text')
+    assert Config.from_env().pinecone_text_field == 'chunk_text'
+
+
 def test_invalid_mode_is_not_silently_fake(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv('MM_MODE', 'production')
 

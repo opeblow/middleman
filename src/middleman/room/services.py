@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import threading
 import time
 from collections.abc import Callable
@@ -25,6 +26,8 @@ from .state import RoomState, SideState, StateStore
 MAX_HEAR_CALLS = 5
 MAX_CONDITIONS = 5
 MAX_TYPED_CALLS = 5
+
+_log = logging.getLogger(__name__)
 
 
 class RoomError(Exception):
@@ -89,6 +92,14 @@ class RoomService:
             return 'b', state.b
         raise RoomError(409, 'Room is full')
 
+    def _suggest(self, mode: Mode, text: str) -> list[str]:
+        try:
+            matches = self.pinecone.suggest(mode, text)
+            return suggest_conditions(mode, matches)
+        except Exception:
+            _log.warning('Pinecone suggestions unavailable; using full condition list')
+            return [c.id for c in conditions_for(mode)]
+
     def hear(self, token: str, audio: bytes, content_type: str | None = None) -> dict[str, object]:
         ticket = self._ticket(token)
         with self._lock:
@@ -99,11 +110,7 @@ class RoomService:
             state.hear_calls[side] = state.hear_calls.get(side, 0) + 1
             self.store.save(state)
         transcript = self.deepgram.listen(audio, content_type)
-        try:
-            matches = self.pinecone.suggest(self.config.mode, transcript)
-            conditions = suggest_conditions(self.config.mode, matches)
-        except Exception:
-            conditions = [c.id for c in conditions_for(self.config.mode)]
+        conditions = self._suggest(self.config.mode, transcript)
         try:
             amount: int | None = parse_amount(transcript)
         except AmountError:
@@ -123,12 +130,7 @@ class RoomService:
                 raise RoomError(429, 'Too many typed requests')
             state.typed_calls[side] = state.typed_calls.get(side, 0) + 1
             self.store.save(state)
-        conditions: list[str] = []
-        try:
-            matches = self.pinecone.suggest(self.config.mode, text)
-            conditions = suggest_conditions(self.config.mode, matches)
-        except Exception:
-            conditions = [c.id for c in conditions_for(self.config.mode)]
+        conditions = self._suggest(self.config.mode, text)
         try:
             amount: int | None = parse_amount(text)
         except AmountError:

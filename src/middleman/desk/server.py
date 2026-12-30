@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from http.server import ThreadingHTTPServer
 
+from middleman.adapters.base import PineconeAdapter
 from middleman.adapters.factory import AdapterBundle, build_adapters
+from middleman.adapters.pinecone import PineconeSeedError
 from middleman.config import Config
 
 from .repository import Repository
@@ -24,9 +27,20 @@ def make_server(
     return ThreadingHTTPServer((host, port), make_handler(context))
 
 
+def seed_conditions(adapter: PineconeAdapter, *, log: Callable[[str], object] = print) -> None:
+    try:
+        adapter.seed()
+    except PineconeSeedError as exc:
+        log(f'Pinecone seed failed (status: {exc.status})')
+    except Exception:
+        log('Pinecone seed failed (status: unavailable)')
+
+
 def main() -> None:
     config = Config.from_env()
     context = build_context(config)
+    if config.mode == 'real':
+        seed_conditions(context.adapters.pinecone)
     server = make_server(context, '0.0.0.0', int(os.environ.get('PORT', '8765')))
     server.serve_forever()
 

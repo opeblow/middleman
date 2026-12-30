@@ -139,8 +139,11 @@ def condition_ids(mode: Mode) -> frozenset[str]:
     return frozenset(c.id for c in MODES[mode].conditions)
 
 
+SUGGESTION_THRESHOLD = 0.45
+
+
 def suggest_conditions(
-    mode: Mode, matches: list[tuple[str, float]], threshold: float = 0.3
+    mode: Mode, matches: list[tuple[str, float]], threshold: float = SUGGESTION_THRESHOLD
 ) -> list[str]:
     valid = condition_ids(mode)
     out: list[str] = []

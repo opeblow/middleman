@@ -69,7 +69,9 @@ def main() -> None:
     service = build_service(
         config,
         DeepgramAdapter(os.environ.get('DEEPGRAM_GATEWAY', '')),
-        PineconeAdapter(os.environ.get('PINECONE_GATEWAY', '')),
+        PineconeAdapter(
+            os.environ.get('PINECONE_GATEWAY', ''), os.environ.get('PINECONE_TEXT_FIELD', 'text')
+        ),
         http_verdict_sender(desk_url, config.room_key),
         os.environ.get('STATE_PATH', str(Path(__file__).with_name('state.json'))),
     )
