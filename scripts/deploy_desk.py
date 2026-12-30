@@ -574,9 +574,6 @@ def deploy_desk(
         clock=clock,
     )
     output(f'WorkOS redirect URI: {desk_url.rstrip("/")}/auth/callback')
-    output(
-        'UNVERIFIED: deploy used Sprites HTTP API but was not run against a real account in this environment.'
-    )
     return True
 
 
