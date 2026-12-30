@@ -11,6 +11,8 @@ Brand assets: [SVG logo](assets/middleman-logo.svg) · [SVG favicon](assets/favi
 
 **A computer that is born to hear two secrets, answer one question, and be destroyed.**
 
+Live site: https://mm-desk-catam.sprites.app
+
 The Middleman helps two people check whether their private limits overlap without either person sending a limit to the long-lived desk. Each browser sends its limit directly to a temporary room. The room applies deterministic rules and reports the result to the desk. This repository is a Hack-mas 2026 prototype; real-provider and live Sprite operation have not been verified, so do not use it for binding financial, employment, housing, or personal decisions.
 
 ## Contents
