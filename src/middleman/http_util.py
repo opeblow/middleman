@@ -9,6 +9,14 @@ MAX_AUDIO_BYTES = 2 * 1024 * 1024
 MAX_JSON_BYTES = 64 * 1024
 
 
+def content_security_policy(form_action: str = "'self'") -> str:
+    return (
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+        "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+        f"connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action {form_action}"
+    )
+
+
 class HttpError(Exception):
     def __init__(self, status: int, message: str) -> None:
         super().__init__(message)
@@ -69,13 +77,15 @@ def send_bytes(
     handler.send_header('X-Content-Type-Options', 'nosniff')
     handler.send_header('Referrer-Policy', 'no-referrer')
     handler.send_header('X-Frame-Options', 'DENY')
-    handler.send_header(
-        'Content-Security-Policy',
-        "default-src 'self'; script-src 'self' 'unsafe-inline'; "
-        "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
-        "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+    extra_headers = extra or {}
+    policy = next(
+        (value for key, value in extra_headers.items() if key.lower() == 'content-security-policy'),
+        content_security_policy(),
     )
-    for key, value in (extra or {}).items():
+    handler.send_header('Content-Security-Policy', policy)
+    for key, value in extra_headers.items():
+        if key.lower() == 'content-security-policy':
+            continue
         handler.send_header(key, value)
     handler.end_headers()
     handler.wfile.write(body)

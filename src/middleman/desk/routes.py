@@ -15,6 +15,7 @@ from middleman.config import Config
 from middleman.http_util import (
     MAX_JSON_BYTES,
     HttpError,
+    content_security_policy,
     escape,
     parse_query,
     read_body,
@@ -218,7 +219,17 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
         def _fake_login(self, query: dict[str, str]) -> None:
             state = escape(query.get('state', ''))
             page = self._template('local_login.html').replace('__STATE__', state)
-            send_html(self, 200, page)
+            room = urllib.parse.urlsplit(config.room_base_url)
+            if (
+                room.scheme not in ('http', 'https')
+                or not room.hostname
+                or room.username is not None
+                or room.password is not None
+            ):
+                raise HttpError(500, 'Invalid local room origin')
+            room_origin = f'{room.scheme}://{room.netloc}'
+            policy = content_security_policy(f"'self' {room_origin}")
+            send_html(self, 200, page, {'Content-Security-Policy': policy})
 
         def _fake_login_post(self) -> None:
             length = int(self.headers.get('Content-Length', '0') or '0')

@@ -34,11 +34,12 @@ input,button{font:inherit}input[type=text],input[type=number]{border:1px solid v
 .conditions-label{font-size:13px;font-weight:650;color:var(--body);margin:22px 0 8px}.cond{display:flex;align-items:center;gap:9px;border:1px solid var(--line);border-radius:13px;padding:11px 12px;margin:8px 0;background:#fff;font-size:13px;color:var(--body)}.cond input{accent-color:var(--ink)}.cond select{margin-left:auto;border:1px solid var(--line);border-radius:8px;background:#fff;padding:7px;color:var(--ink)}#seal{width:100%;margin-top:20px;min-height:56px}#msg{min-height:22px;color:var(--body);font-size:14px;margin:12px 0 0}.privacy-note{border-top:1px solid #eceef0;padding-top:16px;margin-top:18px;color:var(--muted);font-size:12px;line-height:1.5}
 @media(max-width:900px){body{padding-inline:clamp(20px,5vw,48px)}.layout{grid-template-columns:minmax(0,1fr) minmax(340px,.9fr);gap:32px}.intro h1{font-size:clamp(48px,7vw,68px)}.panel{padding:26px}}
 @media(max-width:700px){.topbar{height:68px}.room-tag{font-size:10px}.layout{display:flex;flex-direction:column;align-items:stretch;gap:22px;padding:34px 0 48px}.intro h1{font-size:clamp(46px,12vw,64px);margin-bottom:16px}.intro-copy{font-size:15px}.art{width:min(68%,250px);margin:8px auto 0}.panel{border-radius:21px;padding:22px 18px}.panel-top{margin-bottom:18px}.panel h2{font-size:25px}.audio-row{grid-template-columns:1fr}.audio-row #audio{grid-column:auto}.audio-row button{width:100%}.pill{min-height:50px}.step{font-size:10px}}
+.mistletoe-mode{text-transform:none;letter-spacing:0;font-size:15px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
 </style>
 <body>
 <header class="topbar"><a class="brand" href="#">THE MIDDLE<span>MAN</span></a><span class="room-tag">PRIVATE ROOM · SECURE ENTRY</span></header>
-<main class="layout"><section class="intro"><p class="k">__STEP_LABEL__</p><h1 id="headline">__HEADLINE__</h1>
+<main class="layout"><section class="intro"><p class="k __MODE_CLASS__">__STEP_LABEL__</p><h1 id="headline">__HEADLINE__</h1>
 <p class="intro-copy" id="intro">__INTRO__</p><img class="art" src="__ROOM_ART__" data-still="__ROOM_STILL__" alt="A silver microphone surrounded by a gold ring, representing a private spoken response"></section>
 <section class="panel"><div class="panel-top"><span class="step">Step 1 of 3</span><span class="lock">Private to this room</span></div><h2>Enter your side.</h2><p class="hint">Your response stays private while the room checks for a match.</p>
 <input id="ticket" type="hidden" value="__TICKET__">
@@ -269,7 +270,11 @@ def make_handler(
                 .replace('__CONDITIONS_JSON__', json.dumps(conds))
                 .replace('__AMOUNT_FIELD__', amount_field)
                 .replace('__MISTLETOE_FIELD__', mistletoe_field)
-                .replace('__STEP_LABEL__', f'{escape(mode)} · {escape(participant.role)}')
+                .replace('__MODE_CLASS__', 'mistletoe-mode' if mistletoe else '')
+                .replace(
+                    '__STEP_LABEL__',
+                    'Mistletoe' if mistletoe else f'{escape(mode)} · {escape(participant.role)}',
+                )
                 .replace('__HEADLINE__', headline)
                 .replace('__INTRO__', intro)
                 .replace('__ROOM_ART__', f'data:image/webp;base64,{art}')

@@ -168,6 +168,44 @@ def test_signed_in_setup_is_responsive_and_usable(local_app: LocalApp, tmp_path:
         browser.close()
 
 
+def test_signed_out_invitee_can_sign_in_and_reach_room(local_app: LocalApp) -> None:
+    app = local_app
+    creator = sign_in(app, 'invite-creator')
+    status, _, body = call(
+        app,
+        'POST',
+        f'{app.desk_url}/api/rooms',
+        json.dumps({'mode': 'rent', 'role': 'tenant'}).encode(),
+        {**creator, 'Content-Type': 'application/json'},
+    )
+    assert status == 201, body
+    created = json.loads(body)
+    invite_url = f'{app.desk_url}/r/{created["id"]}?i={created["invite"]}'
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page()
+        errors: list[str] = []
+        page.on(
+            'console',
+            lambda message: errors.append(message.text) if message.type == 'error' else None,
+        )
+
+        response = page.goto(invite_url)
+        assert response is not None
+        expect(page.get_by_role('heading', name='Step inside.')).to_be_visible()
+        policy = response.headers.get('content-security-policy', '')
+        assert f"form-action 'self' {app.room_url}" in policy
+        assert policy.count('form-action') == 1
+
+        page.get_by_label('Choose a demo account name').fill('invite-joiner')
+        page.get_by_role('button', name='Continue to the demo').click()
+        expect(page.locator('#headline')).to_be_visible()
+        assert page.url.startswith(f'{app.room_url}/r/mm-room-{created["id"]}/')
+        assert not any('Content Security Policy' in error for error in errors), errors
+        browser.close()
+
+
 @pytest.mark.parametrize(
     ('answer_a', 'answer_b', 'expected'),
     [
@@ -209,6 +247,8 @@ def test_mistletoe_browser_choices_are_explicit(
         page_b = browser.new_page()
         page_a.goto(entry_a)
         page_b.goto(entry_b)
+        expect(page_a.locator('.intro .k')).to_have_text('Mistletoe')
+        expect(page_b.locator('.intro .k')).to_have_text('Mistletoe')
 
         for page in (page_a, page_b):
             for width, height in ((1440, 900), (1024, 768), (390, 844), (360, 800)):
