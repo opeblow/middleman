@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F6F7F9">
+  <title>Start a secret · The Middleman</title>
+  <link rel="stylesheet" href="/static/css/tokens.css">
+  <link rel="stylesheet" href="/static/css/flows.css">
+</head>
+<body>
+  <div class="flow-shell create-shell">
+    <header class="flow-header">
+      <a class="wordmark" href="/" aria-label="The Middleman home">MIDDLE<span>MAN</span></a>
+      <div class="account-actions">
+        <span class="account-chip"><i aria-hidden="true"></i><span class="account-caption">SIGNED IN AS</span><strong>__USER__</strong></span>
+        <form method="post" action="/auth/logout" class="logout-form">__CSRF__<button class="quiet-button" type="submit">Sign out</button></form>
+      </div>
+    </header>
+    <main class="create-layout">
+      <section class="create-intro" aria-labelledby="create-title">
+        <p class="eyebrow"><span class="step-mark">01</span> START A PRIVATE ROOM</p>
+        <h1 id="create-title">What are we<br>settling?</h1>
+        <p class="story-copy">Pick a topic. You’ll choose your side next, then invite one other person to share theirs privately.</p>
+        <div class="create-art" aria-hidden="true">
+          <span class="art-shadow"></span>
+          <img id="create-art-image" src="/static/assets/hero.webp" data-still="/static/assets/hero.png" alt="">
+        </div>
+        <div class="privacy-note"><span aria-hidden="true">✳</span><p><strong>Your limit stays yours.</strong><br>The room returns only the result.</p></div>
+      </section>
+      <section class="setup-panel" aria-label="Choose what to settle">
+        <div class="panel-heading"><div><p class="eyebrow">CHOOSE A MODE</p><h2>What’s the question?</h2></div><span class="panel-count">4 options</span></div>
+        <div id="modes" class="mode-grid" role="group" aria-label="Available modes">
+          <button class="mode-card" type="button" data-mode="rent" aria-pressed="false"><span class="mode-icon" aria-hidden="true">⌂</span><span class="mode-name">Rent</span><span class="mode-detail">Find a monthly range</span><span class="mode-check" aria-hidden="true">✓</span></button>
+          <button class="mode-card" type="button" data-mode="price" aria-pressed="false"><span class="mode-icon" aria-hidden="true">◇</span><span class="mode-name">Price</span><span class="mode-detail">Agree on a fair price</span><span class="mode-check" aria-hidden="true">✓</span></button>
+          <button class="mode-card" type="button" data-mode="salary" aria-pressed="false"><span class="mode-icon" aria-hidden="true">↗</span><span class="mode-name">Salary</span><span class="mode-detail">Compare expectations</span><span class="mode-check" aria-hidden="true">✓</span></button>
+          <button class="mode-card mode-card-festive" type="button" data-mode="mistletoe" aria-pressed="false"><span class="mode-icon" aria-hidden="true">✳</span><span class="mode-name">Mistletoe</span><span class="mode-detail">A private yes or no</span><span class="mode-check" aria-hidden="true">✓</span></button>
+        </div>
+        <div id="role-section" class="role-section" hidden>
+          <div class="panel-heading role-heading"><div><p class="eyebrow">YOUR SIDE</p><h2 id="role-title">Choose your role</h2></div><span class="step-next">02</span></div>
+          <div id="roles" class="role-grid" role="group" aria-labelledby="role-title"></div>
+        </div>
+        <form method="post" action="/api/rooms" id="create-form" class="create-form">
+          __CSRF__
+          <input type="hidden" name="mode" id="mode">
+          <input type="hidden" name="role" id="role">
+          <p id="create-message" class="form-message" aria-live="polite"></p>
+          <button id="create-button" class="primary-button create-button" type="submit" disabled>Choose a mode to continue <span aria-hidden="true">→</span></button>
+        </form>
+        <p class="panel-footnote"><span aria-hidden="true">◎</span> One room. Two people. Only one shared answer.</p>
+      </section>
+    </main>
+    <footer class="flow-footer"><span>Room is temporary by design.</span><a href="/">Back to the landing page</a></footer>
+  </div>
+  <script src="/static/js/flows.js"></script>
+  <script src="/static/js/motion.js"></script>
+</body>
+</html>

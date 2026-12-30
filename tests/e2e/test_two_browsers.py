@@ -4,6 +4,7 @@ import json
 import time
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect, sync_playwright
@@ -95,6 +96,56 @@ def test_reduced_motion_uses_png_still(local_app: LocalApp) -> None:
         page = browser.new_page(reduced_motion='reduce')
         page.goto(local_app.desk_url + '/')
         expect(page.locator('#i')).to_have_attribute('src', '/static/assets/hero.png')
+        browser.close()
+
+
+def test_fake_login_is_branded_and_responsive(local_app: LocalApp, tmp_path: Path) -> None:
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page(viewport={'width': 1440, 'height': 900})
+        page.goto(local_app.desk_url + '/auth/login?next=%2Fcreate')
+        expect(page.get_by_role('heading', name='Step inside.')).to_be_visible()
+        expect(page.get_by_text('LOCAL FAKE SIGN-IN')).to_be_visible()
+        expect(page.get_by_text('does not connect to WorkOS')).to_be_visible()
+        page.screenshot(path=str(tmp_path / 'fake-login-desktop.png'), full_page=True)
+        for width, height in ((1440, 900), (1024, 768), (390, 844), (360, 800)):
+            page.set_viewport_size({'width': width, 'height': height})
+            assert page.evaluate('document.documentElement.scrollWidth === window.innerWidth')
+            expect(page.get_by_label('Choose a demo account name')).to_be_visible()
+            expect(page.get_by_role('button', name='Continue to the demo')).to_be_visible()
+            if width == 390:
+                page.screenshot(path=str(tmp_path / 'fake-login-mobile.png'), full_page=True)
+        browser.close()
+
+
+def test_signed_in_setup_is_responsive_and_usable(local_app: LocalApp, tmp_path: Path) -> None:
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page(viewport={'width': 1440, 'height': 900})
+        page.goto(local_app.desk_url + '/auth/login?next=%2Fcreate')
+        page.get_by_label('Choose a demo account name').fill('alice')
+        page.get_by_role('button', name='Continue to the demo').click()
+        expect(page.get_by_role('heading', name='What are we settling?')).to_be_visible()
+        expect(page.get_by_text('SIGNED IN AS')).to_be_visible()
+        expect(page.get_by_text('alice', exact=True)).to_be_visible()
+        page.get_by_role('button', name='Rent Find a monthly range').click()
+        expect(page.get_by_role('heading', name='Choose your role')).to_be_visible()
+        page.get_by_role('button', name='Tenant').click()
+        expect(page.get_by_role('button', name='Make your computer')).to_be_enabled()
+        assert (
+            page.locator('#create-button').evaluate(
+                'element => getComputedStyle(element).backgroundColor'
+            )
+            == 'rgb(12, 13, 16)'
+        )
+        page.screenshot(path=str(tmp_path / 'setup-desktop.png'), full_page=True)
+        for width, height in ((1440, 900), (1024, 768), (768, 900), (390, 844), (360, 800)):
+            page.set_viewport_size({'width': width, 'height': height})
+            assert page.evaluate('document.documentElement.scrollWidth === window.innerWidth')
+            expect(page.get_by_role('heading', name='What are we settling?')).to_be_visible()
+            expect(page.get_by_role('button', name='Make your computer')).to_be_visible()
+            if width == 390:
+                page.screenshot(path=str(tmp_path / 'setup-mobile.png'), full_page=True)
         browser.close()
 
 

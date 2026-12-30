@@ -216,15 +216,7 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
 
         def _fake_login(self, query: dict[str, str]) -> None:
             state = escape(query.get('state', ''))
-            page = (
-                '<!doctype html><meta charset="utf-8"><title>Local sign-in</title>'
-                '<style>body{font:16px system-ui,sans-serif;background:#F6F7F9;color:#0C0D10;padding:64px}'
-                'input,button{font:inherit;padding:10px 14px;margin:8px 0}button{background:#0C0D10;color:#fff;border:0;border-radius:99px;padding:12px 24px}</style>'
-                '<h1>Local fake sign-in</h1><p>Not WorkOS. For local testing only.</p>'
-                f'<form method="post" action="/auth/fake-login"><input type="hidden" name="state" value="{state}">'
-                '<label>Account name <input name="user" value="alice" required></label><br>'
-                '<button type="submit">Sign in</button></form>'
-            )
+            page = self._template('local_login.html').replace('__STATE__', state)
             send_html(self, 200, page)
 
         def _fake_login_post(self) -> None:
@@ -235,7 +227,7 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
             state = fields.get('state', [''])[0]
             user = fields.get('user', [''])[0].strip()
             pending = ctx.oauth.pop(state, None)
-            if pending is None or not user:
+            if pending is None or not user or len(user) > 80:
                 raise HttpError(400, 'Local login state expired or invalid. Please start again.')
             _, nxt, created_at = pending
             if int(time.time()) - created_at > 600:
@@ -248,27 +240,8 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
             if user is None:
                 redirect(self, '/auth/login?next=/create')
                 return
-            page = (
-                '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-                '<title>The Middleman - What are we settling?</title>'
-                '<link rel="stylesheet" href="/static/css/tokens.css">'
-                '<style>*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px Inter,system-ui,sans-serif;padding:40px 72px}'
-                'h1{font:600 64px/1.05 "Inter Display",Inter,sans-serif;letter-spacing:-2.4px;margin:12px 0 32px}'
-                '.row{border:1px solid var(--line);border-radius:12px;background:#fff;padding:18px 24px;margin:10px 0;cursor:pointer;display:flex;justify-content:space-between;max-width:640px}'
-                '.pill{background:var(--ink);color:#fff;border:0;border-radius:99px;padding:14px 26px;font-weight:600;cursor:pointer;min-height:44px}'
-                'p.k{color:var(--muted);font-size:14px}</style>'
-                f'<p class="k">Signed in as {escape(user)}</p><h1>What are we<br>settling?</h1>'
-                '<div id="modes"></div><div id="roles"></div>'
-                f'<form method="post" action="/api/rooms" id="f">{self._csrf_html(user)}'
-                '<input type="hidden" name="mode" id="mode"><input type="hidden" name="role" id="role">'
-                '<button class="pill" type="submit">Make your computer</button></form>'
-                '<p id="msg" aria-live="polite"></p><script>'
-                "const data={rent:['tenant','landlord'],price:['buyer','seller'],salary:['employer','candidate'],mistletoe:['yes_no','yes_no']};"
-                "let mode='';let role='';const modes=document.getElementById('modes'),roles=document.getElementById('roles');"
-                "for(const m of Object.keys(data)){const d=document.createElement('div');d.className='row';d.textContent=m;d.onclick=()=>{mode=m;document.getElementById('mode').value=m;roles.innerHTML='';data[m].forEach(r=>{const p=document.createElement('div');p.className='row';p.textContent=r;p.onclick=()=>{role=r;document.getElementById('role').value=r;p.style.borderColor='#0C0D10'};roles.append(p)})};modes.append(d)}"
-                "document.getElementById('f').onsubmit=async e=>{e.preventDefault();const r=await fetch('/api/rooms',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':document.querySelector('[name=csrf]').value},body:JSON.stringify({mode,role})});const j=await r.json();if(!r.ok){document.getElementById('msg').textContent=j.message||'Could not create';return}location.href='/room/'+j.id};"
-                '</script>'
-            )
+            page = self._template('create.html')
+            page = page.replace('__USER__', escape(user)).replace('__CSRF__', self._csrf_html(user))
             send_html(self, 200, page)
 
         def _create_room(self) -> None:

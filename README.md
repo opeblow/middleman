@@ -218,6 +218,7 @@ Browser tests are available through `python scripts/tasks.py e2e` when Playwrigh
 - Local room creation, invitation joining, sealing, outcome reporting, and secrecy assertions against the desk database and responses.
 - The 2 MiB audio request cap and per-role hear/typed request caps.
 - All four Mistletoe Yes/No combinations in unit, integration, and browser tests.
+- Local demo sign-in and signed-in room setup render without horizontal overflow at desktop, tablet, 390 px, and 360 px browser widths.
 - Room capacity reservation under concurrent local creation attempts.
 - Concurrent invite claims permit one second participant; per-user room creation has a local rate cap.
 - Cancellation requires the creator's signed-in session and a valid CSRF token.
