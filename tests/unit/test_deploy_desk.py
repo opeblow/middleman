@@ -56,8 +56,6 @@ def test_deploy_happy_path_redacts_and_uploads(monkeypatch: pytest.MonkeyPatch) 
     fake.push(200, {'mode': '0600'})
     fake.push(200, {})  # stop desk service
     fake.push(200, {})  # delete desk service
-    fake.push(200, {})  # stop http service
-    fake.push(200, {})  # delete http service
     fake.push(
         200,
         {},
@@ -141,8 +139,6 @@ def test_reuse_existing_sprite_updates_and_gets_url(monkeypatch: pytest.MonkeyPa
     fake.push(200, {'mode': '0600'})  # token upload
     fake.push(200, {})  # stop desk service
     fake.push(200, {})  # delete desk service
-    fake.push(200, {})  # stop http service
-    fake.push(200, {})  # delete http service
     fake.push(200, {}, headers={'Content-Type': 'application/x-ndjson'})
     fake.responses[-1] = (200, {'Content-Type': 'application/x-ndjson'}, b'{"type":"running"}\n')
     fake.push(200, {'ok': True})
@@ -194,20 +190,26 @@ def test_unchanged_service_json_is_clear_error(monkeypatch: pytest.MonkeyPatch) 
     fake.push(200, {'mode': '0600'})
     fake.push(200, {})  # stop desk service
     fake.push(200, {})  # delete desk service
-    fake.push(200, {})  # stop http service
-    fake.push(200, {})  # delete http service
     fake.push(200, {'status': 'unchanged', 'message': 'service unchanged'})
-    with pytest.raises(RuntimeError, match='unchanged'):
-        deploy_desk.deploy_desk(
-            confirm=lambda _m: True,
-            token_prompt=lambda _m: _TOKEN,
-            client_id_prompt=lambda _m: 'client-123',
-            secret=_SECRET,
-            output=lambda _m: None,
-            http=fake,
-            sleep=lambda _s: None,
-            clock=(lambda t=[0.0]: t.__setitem__(0, t[0] + 1) or t[0]),
-        )
+    fake.push(200, {}, headers={'Content-Type': 'application/x-ndjson'})
+    fake.responses[-1] = (
+        200,
+        {'Content-Type': 'application/x-ndjson'},
+        b'{"type":"started"}\n',
+    )
+    fake.push(200, {'ok': True})
+    out: list[str] = []
+    result = deploy_desk.deploy_desk(
+        confirm=lambda _m: True,
+        token_prompt=lambda _m: _TOKEN,
+        client_id_prompt=lambda _m: 'client-123',
+        secret=_SECRET,
+        output=out.append,
+        http=fake,
+        sleep=lambda _s: None,
+        clock=(lambda t=[0.0]: t.__setitem__(0, t[0] + 1) or t[0]),
+    )
+    assert result is True
 
 
 def test_service_stream_error_fails(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -222,8 +224,6 @@ def test_service_stream_error_fails(monkeypatch: pytest.MonkeyPatch) -> None:
     fake.push(200, {'mode': '0600'})
     fake.push(200, {})  # stop desk service
     fake.push(200, {})  # delete desk service
-    fake.push(200, {})  # stop http service
-    fake.push(200, {})  # delete http service
     fake.push(200, {}, headers={'Content-Type': 'application/x-ndjson'})
     fake.responses[-1] = (
         200,
@@ -257,8 +257,6 @@ def test_service_stream_exit_event_fails_and_redacts_logs(monkeypatch: pytest.Mo
     fake.push(200, {'mode': '0600'})
     fake.push(200, {})  # stop desk service
     fake.push(200, {})  # delete desk service
-    fake.push(200, {})  # stop http service
-    fake.push(200, {})  # delete http service
     fake.push(200, {}, headers={'Content-Type': 'application/x-ndjson'})
     log = f'failed using {_TOKEN} and {_SECRET}'
     fake.responses[-1] = (
@@ -301,8 +299,6 @@ def test_service_stream_prints_stdout_stderr_and_error_redacted(
     fake.push(200, {'mode': '0600'})
     fake.push(200, {})  # stop desk service
     fake.push(200, {})  # delete desk service
-    fake.push(200, {})  # stop http service
-    fake.push(200, {})  # delete http service
     fake.push(200, {}, headers={'Content-Type': 'application/x-ndjson'})
     events = [
         {'type': 'stdout', 'data': f'stdout line with {_TOKEN}'},
@@ -348,8 +344,6 @@ def test_failed_health_poll_reports_service_state_redacted(
     fake.push(200, {'mode': '0600'})
     fake.push(200, {})  # stop desk service
     fake.push(200, {})  # delete desk service
-    fake.push(200, {})  # stop http service
-    fake.push(200, {})  # delete http service
     fake.push(200, {'type': 'started'}, headers={'Content-Type': 'application/x-ndjson'})
     fake.push(503, b'{}')
     fake.push(200, {'state': f'exited with {_TOKEN} and {_SECRET}'})

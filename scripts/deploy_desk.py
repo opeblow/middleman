@@ -383,10 +383,33 @@ def _start_service(
     if data is not None:
         message = str(data.get('message') or data.get('status') or '').lower()
         if 'unchanged' in message or data.get('unchanged') is True:
-            raise RuntimeError(
-                'Step: start desk service | Message: service is unchanged (already running with the '
-                'same configuration); stop or update it before retrying'
+            # Service already runs this command; restart it to pick up new code/env.
+            r_status, r_headers, r_body = _api_request(
+                http,
+                'POST',
+                f'/v1/sprites/{DESK_NAME}/services/http/restart',
+                token,
+                step='restart desk service',
+                secrets_to_redact=secrets_to_redact,
+                timeout=120.0,
             )
+            if r_status not in (200, 201, 202):
+                raise _fail('restart desk service', r_status, r_body, secrets_to_redact)
+            r_text = r_body.decode('utf-8', errors='replace')
+            r_lines = [line for line in r_text.splitlines() if line.strip()]
+            r_ct = (r_headers.get('Content-Type') or r_headers.get('content-type') or '').lower()
+            r_ndjson = 'ndjson' in r_ct or (
+                len(r_lines) > 1
+                and all(_parse_json(line.encode('utf-8')) is not None for line in r_lines)
+            )
+            if r_ndjson:
+                _handle_service_stream(
+                    r_lines,
+                    step='restart desk service',
+                    secrets_to_redact=secrets_to_redact,
+                    output=output,
+                )
+            return
         output(_redact(json.dumps(data, separators=(',', ':'))[:300], secrets_to_redact))
         return
 
@@ -514,7 +537,8 @@ def deploy_desk(
     )
     output('Uploaded desk token file with mode 0600.')
 
-    for old_service in ('desk', 'http'):
+    # Delete only the old "desk" service (Sprites 2 default "http" cannot be deleted).
+    for old_service in ('desk',):
         try:
             _api_request(
                 http,
