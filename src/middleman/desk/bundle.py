@@ -24,6 +24,8 @@ ROOM_FILES = (
     'middleman/room/routes.py',
     'middleman/room/services.py',
     'middleman/room/state.py',
+    'middleman/web/static/assets/speak.webp',
+    'middleman/web/static/assets/speak.png',
 )
 
 

@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import base64
 import json
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from middleman.domain.conditions import conditions_for
@@ -22,29 +24,36 @@ _ENTRY_HTML = """<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>The Middleman - Enter your limit</title>
 <style>
-:root{--bg:#F6F7F9;--ink:#0C0D10;--body:#4D5158;--muted:#8C9097;--line:#DCDEE3}
-*{box-sizing:border-box}body{margin:0;min-width:320px;min-height:100vh;background:var(--bg);color:var(--ink);font:16px Inter,system-ui,sans-serif;padding:clamp(22px,5vw,72px);overflow-x:hidden}
-h1{font:600 clamp(42px,6vw,68px)/1.02 'Inter Display',Inter,sans-serif;letter-spacing:-.055em;margin:12px 0 24px;max-width:780px}
-p{color:var(--body);line-height:1.6}p.k{color:var(--muted);font-size:14px;margin:0}
-input,button{font:inherit}input[type=text],input[type=number]{border:1px solid var(--line);border-radius:9px;padding:13px 14px;background:#fff;width:min(420px,100%);min-width:0;min-height:48px}
-.pill{background:var(--ink);color:#fff;border:0;border-radius:99px;padding:14px 22px;font-weight:600;cursor:pointer;min-height:48px}
-.row{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:18px 0}.cond{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:99px;padding:8px 14px;margin:4px;background:#fff;font-size:14px}
-#conditions{max-width:900px}#msg{min-height:24px;color:var(--body);margin-top:16px}
-@media(max-width:600px){body{padding:24px 18px}h1{font-size:clamp(40px,12vw,54px);margin-bottom:18px}.row{align-items:stretch;gap:9px}.row input[type=text],.row input[type=number]{flex:1 1 100%}.pill{padding-inline:18px}.cond{font-size:12px;padding:8px 11px}}
+:root{--bg:#F6F7F9;--ink:#0C0D10;--body:#4D5158;--muted:#8C9097;--line:#DCDEE3;--gold:#C8A95C}
+*{box-sizing:border-box}body{margin:0;min-width:320px;min-height:100vh;background:var(--bg);color:var(--ink);font:16px Inter,system-ui,sans-serif;padding:0 clamp(22px,6.7vw,112px);overflow-x:hidden}
+.topbar{height:86px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #e5e6e9;max-width:1320px;margin:auto}.brand{font-size:16px;letter-spacing:.13em;font-weight:800;color:var(--ink);text-decoration:none}.brand span{color:var(--gold)}.room-tag{font-size:11px;letter-spacing:.13em;color:var(--muted);font-weight:700}
+.layout{max-width:1320px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(390px,.82fr);gap:clamp(40px,7vw,110px);align-items:start;padding:clamp(42px,6vh,72px) 0 70px}.intro{min-width:0;padding-top:12px}.k{color:var(--muted);font-size:13px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;margin:0 0 18px}.intro h1{font:600 clamp(48px,6.5vw,88px)/.99 'Inter Display',Inter,system-ui,sans-serif;letter-spacing:-.065em;margin:0 0 24px;max-width:740px}.intro h1 span{color:var(--muted)}.intro-copy{font-size:17px;line-height:1.65;color:var(--body);max-width:560px;margin:0}.art{width:min(100%,470px);margin:18px auto 0;display:block;object-fit:contain;filter:drop-shadow(0 24px 32px rgba(12,13,16,.06))}
+.panel{background:#fff;border:1px solid var(--line);border-radius:25px;padding:clamp(24px,3vw,42px);box-shadow:0 22px 60px rgba(12,13,16,.055)}.panel-top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:22px}.step{font-size:12px;letter-spacing:.11em;text-transform:uppercase;font-weight:700;color:var(--muted)}.lock{font-size:12px;color:var(--body)}.panel h2{font:600 28px/1.1 'Inter Display',Inter,sans-serif;letter-spacing:-.04em;margin:0 0 8px}.hint{color:var(--body);font-size:14px;line-height:1.5;margin:0 0 22px}
+input,button{font:inherit}input[type=text],input[type=number]{border:1px solid var(--line);border-radius:13px;padding:15px 16px;background:#fff;width:100%;min-width:0;min-height:54px;color:var(--ink);outline:none}input:focus{border-color:var(--ink);box-shadow:0 0 0 3px rgba(12,13,16,.08)}
+.pill{background:var(--ink);color:#fff;border:1px solid var(--ink);border-radius:99px;padding:14px 21px;font-weight:600;cursor:pointer;min-height:52px;transition:transform .18s,background .18s}.pill:hover{transform:translateY(-1px);background:#25272c}.pill:focus-visible{outline:3px solid var(--gold);outline-offset:3px}.row{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:12px 0}.audio-row{display:grid;grid-template-columns:1fr auto}.audio-row #audio{grid-column:1/-1}.secondary{background:#fff;color:var(--ink);border-color:var(--line)}.secondary:hover{background:#f8f8f9}.money-row{margin-top:10px}.money-row input{max-width:100%}.choice-row{display:grid;grid-template-columns:1fr 1fr}.choice-row .pill{background:#fff;color:var(--ink);border-color:var(--line)}.choice-row .pill:hover{border-color:var(--ink)}
+.conditions-label{font-size:13px;font-weight:650;color:var(--body);margin:22px 0 8px}.cond{display:flex;align-items:center;gap:9px;border:1px solid var(--line);border-radius:13px;padding:11px 12px;margin:8px 0;background:#fff;font-size:13px;color:var(--body)}.cond input{accent-color:var(--ink)}.cond select{margin-left:auto;border:1px solid var(--line);border-radius:8px;background:#fff;padding:7px;color:var(--ink)}#seal{width:100%;margin-top:20px;min-height:56px}#msg{min-height:22px;color:var(--body);font-size:14px;margin:12px 0 0}.privacy-note{border-top:1px solid #eceef0;padding-top:16px;margin-top:18px;color:var(--muted);font-size:12px;line-height:1.5}
+@media(max-width:900px){body{padding-inline:clamp(20px,5vw,48px)}.layout{grid-template-columns:minmax(0,1fr) minmax(340px,.9fr);gap:32px}.intro h1{font-size:clamp(48px,7vw,68px)}.panel{padding:26px}}
+@media(max-width:700px){.topbar{height:68px}.room-tag{font-size:10px}.layout{display:flex;flex-direction:column;align-items:stretch;gap:22px;padding:34px 0 48px}.intro h1{font-size:clamp(46px,12vw,64px);margin-bottom:16px}.intro-copy{font-size:15px}.art{width:min(68%,250px);margin:8px auto 0}.panel{border-radius:21px;padding:22px 18px}.panel-top{margin-bottom:18px}.panel h2{font-size:25px}.audio-row{grid-template-columns:1fr}.audio-row #audio{grid-column:auto}.audio-row button{width:100%}.pill{min-height:50px}.step{font-size:10px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
 </style>
 <body>
-<p class="k">Step 1 of 3</p><h1 id="headline">Say your number.<br>Only the middle<br><span style="color:var(--muted)">hears it.</span></h1>
-<p id="intro">Speak or type your limit. Nothing is sealed until you press <b>Seal it</b>.</p>
+<header class="topbar"><a class="brand" href="#">THE MIDDLE<span>MAN</span></a><span class="room-tag">PRIVATE ROOM · SECURE ENTRY</span></header>
+<main class="layout"><section class="intro"><p class="k">__STEP_LABEL__</p><h1 id="headline">__HEADLINE__</h1>
+<p class="intro-copy" id="intro">__INTRO__</p><img class="art" src="__ROOM_ART__" data-still="__ROOM_STILL__" alt="A silver microphone surrounded by a gold ring, representing a private spoken response"></section>
+<section class="panel"><div class="panel-top"><span class="step">Step 1 of 3</span><span class="lock">Private to this room</span></div><h2>Enter your side.</h2><p class="hint">Your response stays private while the room checks for a match.</p>
 <input id="ticket" type="hidden" value="__TICKET__">
-<div class="row" id="limitInputRow"><button class="pill" id="speak" type="button">Hold to speak</button>
+<div class="row audio-row" id="limitInputRow"><button class="pill" id="speak" type="button">Hold to speak</button>
 <input id="audio" type="text" placeholder="Or type: 850,000" aria-label="Your limit">
-<button class="pill" id="hear" type="button">Check what was heard</button></div>
+<button class="pill secondary" id="hear" type="button">Check what was heard</button></div>
 __AMOUNT_FIELD__
 __MISTLETOE_FIELD__
+<p class="conditions-label">Conditions (optional)</p>
 <div id="conditions"></div>
-<div class="row"><button class="pill" id="seal" type="button">Seal it</button></div>
-<p id="msg" aria-live="polite"></p>
+<button class="pill" id="seal" type="button">Seal it</button>
+<p id="msg" aria-live="polite"></p><p class="privacy-note">The room receives your response directly. The long-lived desk does not receive your private limit.</p></section></main>
 <script>
+const art = document.querySelector('.art');
+if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) art.src = art.dataset.still;
 const ticket = document.getElementById('ticket').value;
 const mode = __MODE_JSON__;
 const isMistletoe = __MISTLETOE_JSON__;
@@ -238,18 +247,21 @@ def make_handler(
                 ''
                 if mistletoe
                 else (
-                    '<div class="row" id="amountRow"><input id="amount" type="number" min="1" '
+                    '<div class="row money-row" id="amountRow"><input id="amount" type="number" min="1" '
                     'placeholder="Amount in naira" aria-label="Amount in naira"></div>'
                 )
             )
             mistletoe_field = (
-                '<div id="mistletoe"><div class="row"><button class="pill" id="yes" type="button">Yes</button> '
+                '<div id="mistletoe"><div class="row choice-row"><button class="pill" id="yes" type="button">Yes</button> '
                 '<button class="pill" id="no" type="button">No</button></div></div>'
                 if mistletoe
                 else '<div id="mistletoe" style="display:none"><div class="row">'
                 '<button class="pill" id="yes" type="button">Yes</button> <button class="pill" id="no" type="button">No</button>'
                 '</div></div>'
             )
+            assets_dir = Path(__file__).resolve().parents[1] / 'web' / 'static' / 'assets'
+            art = base64.b64encode((assets_dir / 'speak.webp').read_bytes()).decode('ascii')
+            still = base64.b64encode((assets_dir / 'speak.png').read_bytes()).decode('ascii')
             page = (
                 _ENTRY_HTML.replace('__TICKET__', ticket)
                 .replace('__MODE_JSON__', json.dumps(mode))
@@ -257,8 +269,11 @@ def make_handler(
                 .replace('__CONDITIONS_JSON__', json.dumps(conds))
                 .replace('__AMOUNT_FIELD__', amount_field)
                 .replace('__MISTLETOE_FIELD__', mistletoe_field)
-                .replace('<h1 id="headline">Say your number.', f'<h1 id="headline">{headline}')
-                .replace('<p id="intro">Speak or type your limit.', f'<p id="intro">{intro}')
+                .replace('__STEP_LABEL__', f'{escape(mode)} · {escape(participant.role)}')
+                .replace('__HEADLINE__', headline)
+                .replace('__INTRO__', intro)
+                .replace('__ROOM_ART__', f'data:image/webp;base64,{art}')
+                .replace('__ROOM_STILL__', f'data:image/png;base64,{still}')
             )
             send_html(self, 200, page)
 

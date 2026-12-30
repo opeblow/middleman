@@ -14,7 +14,7 @@ from tests.integration.test_flow import call, sign_in
 from .conftest import LocalApp
 
 
-def test_two_browsers_reach_verdict_and_destroyed(local_app: LocalApp) -> None:
+def test_two_browsers_reach_verdict_and_destroyed(local_app: LocalApp, tmp_path: Path) -> None:
     app = local_app
     desk = app.desk_url
     alice = sign_in(app, 'alice')
@@ -60,6 +60,20 @@ def test_two_browsers_reach_verdict_and_destroyed(local_app: LocalApp) -> None:
         # Each browser loads its room page and seals.
         pa.goto(room_entry_a)
         pb.goto(room_entry_b)
+        expect(pa.locator('#headline')).to_have_count(1)
+        expect(pa.locator('#headline')).to_contain_text('Say your number.')
+        expect(pa.locator('#intro')).to_contain_text('Nothing is sealed until you press Seal it.')
+        assert (
+            pa.locator('body').inner_text().count('Nothing is sealed until you press Seal it.') == 1
+        )
+        expect(pa.locator('.art')).to_be_visible()
+        pa.set_viewport_size({'width': 1440, 'height': 900})
+        pa.screenshot(path=str(tmp_path / 'room-entry-desktop.png'), full_page=True)
+        pa.set_viewport_size({'width': 390, 'height': 844})
+        pa.screenshot(path=str(tmp_path / 'room-entry-mobile.png'), full_page=True)
+        for width, height in ((1440, 900), (1024, 768), (390, 844), (360, 800)):
+            pa.set_viewport_size({'width': width, 'height': height})
+            assert pa.evaluate('document.documentElement.scrollWidth === window.innerWidth')
 
         for page, ticket, amount in ((pa, ticket_a, 8675309), (pb, ticket_b, 7654321)):
             status_code = page.evaluate(

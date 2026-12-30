@@ -21,6 +21,7 @@ The Middleman helps two people check whether their private limits overlap withou
 - [Current status](#current-status)
   - [Verification labels](#verification-labels)
   - [Screenshots and demo](#screenshots-and-demo)
+- [Application screens](#application-screens)
 - [How it works](#how-it-works)
   - [Components and trust boundaries](#components-and-trust-boundaries)
   - [Room workflow](#room-workflow)
@@ -97,6 +98,26 @@ Status below distinguishes local evidence from live service evidence. Passing fa
 | Desktop · 1440 × 900 | Mobile · 390 × 844 |
 |---|---|
 | ![The Middleman landing page in a desktop browser](assets/landing-desktop.png) | ![The Middleman landing page in a mobile browser](assets/landing-mobile.png) |
+
+### Application screens
+
+The running app has these screens. The room status page updates as the room progresses, so its ready, verdict, and confirmed-destroyed views are states of one page. A destroyed state is shown only after the room endpoint confirms it is gone.
+
+| Screen | What it does |
+|---|---|
+| Landing | Introduces the private-limit flow, explains how it works and privacy, presents Mistletoe mode, and links to start. It scrolls to the information sections and adapts to desktop and phone widths. |
+| Local demo access | Lets a person choose a local demo name. This is only for running the fake local app and does not create a real account or authenticate with WorkOS. |
+| Setup | Shows the signed-in demo name, lets the person choose rent, price, salary, or Mistletoe, then select the participant role and create a room. |
+| Room ready and invitation | Shows room preparation/status, gives the creator a link to enter their room, and exposes the invitation to share with the other participant. |
+| Private response | The screenshot below shows the room entry screen. A participant can speak or type a limit, review the parsed value, choose optional conditions, and seal it. Mistletoe instead presents explicit Yes/No choices. The page uses the supplied speak artwork and stacks the response panel on narrow screens. |
+| Verdict and receipt | The room status page presents the outcome after both people seal. It offers a receipt and optional spoken verdict when available. The desk stores the outcome, not the limits. |
+| Confirmed room end | After the room endpoint confirms a 404, the status page switches to the supplied gone artwork and says the disposable room URL no longer exists. A cleanup request alone does not trigger this state. |
+
+| Room entry · Desktop · 1440 × 900 | Room entry · Mobile · 390 × 844 |
+|---|---|
+| ![Private response screen at desktop width](assets/room-entry-desktop.png) | ![Private response screen at mobile width](assets/room-entry-mobile.png) |
+
+The desktop and phone captures are from the local fake-mode app. They show the UI and local flow; they do not verify real-provider authentication, transcription, receipt upload, or live Sprite operation.
 
 ### Approved UI references
 
