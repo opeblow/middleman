@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import subprocess
 import sys
 from collections.abc import Callable
@@ -14,6 +13,7 @@ _GATEWAYS = {
     'PINECONE_GATEWAY': 'pinecone',
     'BOX_GATEWAY': 'box',
 }
+_TIMEOUT = 20
 
 
 def _gateway_from_sprite_env(provider: str) -> str | None:
@@ -23,15 +23,23 @@ def _gateway_from_sprite_env(provider: str) -> str | None:
             capture_output=True,
             text=True,
             check=False,
+            timeout=_TIMEOUT,
         )
-    except FileNotFoundError:
+    except (FileNotFoundError, subprocess.TimeoutExpired):
         return None
     if result.returncode != 0:
         return None
-    urls: list[str] = re.findall(r'https?://[^\s\"\'<>]+', result.stdout)
-    if not urls:
+    try:
+        data = json.loads(result.stdout)
+    except json.JSONDecodeError:
         return None
-    return urls[0].rstrip('.,;)')
+    if not isinstance(data, dict) or data.get('match') != 'connected':
+        return None
+    connector = data.get('connector')
+    if not isinstance(connector, dict) or connector.get('provider') != provider:
+        return None
+    gateway = str(connector.get('gateway_base_url') or '').strip()
+    return gateway.rstrip('/') or None
 
 
 def _gateway_from_api_list(provider: str) -> str:
@@ -41,8 +49,9 @@ def _gateway_from_api_list(provider: str) -> str:
             capture_output=True,
             text=True,
             check=False,
+            timeout=_TIMEOUT,
         )
-    except FileNotFoundError as exc:
+    except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
         raise RuntimeError(f'Connector lookup failed for {provider}.') from exc
     if result.returncode != 0:
         raise RuntimeError(f'Connector lookup failed for {provider}.')
@@ -73,7 +82,12 @@ def launch(
 ) -> None:
     env = os.environ.copy()
     for variable, provider in _GATEWAYS.items():
-        env[variable] = resolve(provider)
+        try:
+            env[variable] = resolve(provider)
+        except Exception:
+            print(f'{provider} failed', flush=True)
+            raise
+        print(f'{provider} ok', flush=True)
     replace_process(sys.executable, [sys.executable, '-m', 'middleman.desk.server'], env)
 
 

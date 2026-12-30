@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import threading
 from collections.abc import Callable
 from http.server import ThreadingHTTPServer
 
@@ -40,7 +41,7 @@ def main() -> None:
     config = Config.from_env()
     context = build_context(config)
     if config.mode == 'real':
-        seed_conditions(context.adapters.pinecone)
+        threading.Thread(target=seed_conditions, args=(context.adapters.pinecone,), daemon=True).start()
     server = make_server(context, '0.0.0.0', int(os.environ.get('PORT', '8765')))
     server.serve_forever()
 

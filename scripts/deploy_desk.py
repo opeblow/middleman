@@ -116,6 +116,7 @@ def _desk_env(
         raise RuntimeError('MM_SECRET must contain at least 32 bytes.')
     return {
         'MM_MODE': 'real',
+        'PYTHONUNBUFFERED': '1',
         'MM_SECRET': secret,
         'DESK_URL': desk_url,
         'MM_DB_PATH': 'desk.db',
@@ -434,7 +435,7 @@ def _poll_health(
 ) -> None:
     step = 'poll desk health'
     deadline = clock() + timeout_seconds
-    last_status: int | None = None
+    last_body: bytes = b''
     while clock() < deadline:
         try:
             status, _, body = http(
@@ -445,13 +446,15 @@ def _poll_health(
             sleep(2)
             continue
         last_status = status
+        last_body = body
         if status == 200:
             output('Desk health check passed.')
             return
         sleep(2)
     _report_service_state(http, token, secrets_to_redact=secrets_to_redact, output=output)
+    safe_body = _redact(last_body.decode('utf-8', errors='replace').strip(), secrets_to_redact)[:300]
     raise RuntimeError(
-        f'Step: {step} | HTTP status: {last_status or "unreachable"} | Message: desk did not become healthy within 90s'
+        f'Step: {step} | HTTP status: {last_status or "unreachable"} | Message: desk did not become healthy within 90s | Body: {safe_body}'
     )
 
 
@@ -508,6 +511,13 @@ def deploy_desk(
     )
     output('Uploaded desk token file with mode 0600.')
 
+    try:
+        _api_request(
+            http, 'DELETE', f'/v1/sprites/{DESK_NAME}/services/desk', sprites_token,
+            step='delete desk service', secrets_to_redact=secrets_to_redact,
+        )
+    except Exception:
+        pass
     env = _desk_env(desk_url, workos_client_id, workos_authkit_url, mm_secret)
     _start_service(http, sprites_token, env=env, secrets_to_redact=secrets_to_redact, output=output)
 
