@@ -202,7 +202,18 @@ pip install -e ".[dev]"
 python scripts/tasks.py run
 ```
 
-The local desk is served at `http://127.0.0.1:8765`; the fake room service uses `http://127.0.0.1:8766`. The local sign-in page is a test helper, not WorkOS authentication. No credentials are needed for fake mode.
+The local desk is served at `http://127.0.0.1:8765`; the fake room service uses `http://127.0.0.1:8766`. Local demo sign-in is a test helper, not WorkOS authentication. No credentials are needed for fake mode.
+
+If another local app is already using those ports, start this checkout on alternate ports:
+
+```powershell
+$env:MM_MODE = 'fake'
+$env:MM_LOCAL_DESK_PORT = '18765'
+$env:MM_LOCAL_ROOM_PORT = '18766'
+$env:DESK_URL = 'http://127.0.0.1:18765'
+$env:ROOM_BASE_URL = 'http://127.0.0.1:18766'
+python scripts/tasks.py run
+```
 
 ### Try a two-person flow
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import threading
 from http.server import ThreadingHTTPServer
@@ -69,6 +70,10 @@ class LocalSpritesAdapter(FakeSpritesAdapter):
 
 
 def main() -> None:
+    desk_port = int(os.environ.get('MM_LOCAL_DESK_PORT', '8765'))
+    room_port = int(os.environ.get('MM_LOCAL_ROOM_PORT', '8766'))
+    os.environ.setdefault('DESK_URL', f'http://127.0.0.1:{desk_port}')
+    os.environ.setdefault('ROOM_BASE_URL', f'http://127.0.0.1:{room_port}')
     config = Config.from_env()
     bundle = build_adapters(config)
     state_dir = Path('local_state')
@@ -79,13 +84,13 @@ def main() -> None:
     ctx = build_context(config, bundle)
     sprites.desk_service = ctx.service
 
-    desk_server = make_server(ctx, '127.0.0.1', 8765)
+    desk_server = make_server(ctx, '127.0.0.1', desk_port)
     room_handler = make_handler(
         lambda name: sprites.room_services.get(name),
         sprites.is_alive,
     )
-    room_server = ThreadingHTTPServer(('127.0.0.1', 8766), room_handler)
-    print('Local desk: http://127.0.0.1:8765  Local rooms: http://127.0.0.1:8766 (FAKE adapters)')
+    room_server = ThreadingHTTPServer(('127.0.0.1', room_port), room_handler)
+    print(f'Local desk: {config.desk_url}  Local rooms: {config.room_base_url} (FAKE adapters)')
     threading.Thread(target=desk_server.serve_forever, daemon=True).start()
     try:
         room_server.serve_forever()
