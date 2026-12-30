@@ -263,3 +263,86 @@ def test_service_stream_exit_event_fails_and_redacts_logs(monkeypatch: pytest.Mo
         )
     assert any('[REDACTED]' in line for line in out)
     assert all(_TOKEN not in line and _SECRET not in line for line in out)
+
+
+def test_service_stream_prints_stdout_stderr_and_error_redacted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        deploy_desk,
+        '_collect_source_files',
+        lambda _s: [deploy_desk.ROOT / 'src' / 'middleman' / '__init__.py'],
+    )
+    fake = FakeHTTP()
+    fake.push(201, {'url': 'https://mm-desk.example', 'backend': 'b'})
+    fake.push(200, {'ok': True})
+    fake.push(200, {'mode': '0600'})
+    fake.push(200, {}, headers={'Content-Type': 'application/x-ndjson'})
+    events = [
+        {'type': 'stdout', 'data': f'stdout line with {_TOKEN}'},
+        {'type': 'stderr', 'data': f'Traceback with {_SECRET}'},
+        {'type': 'error', 'data': f'error reason {_TOKEN}'},
+    ]
+    fake.responses[-1] = (
+        200,
+        {'Content-Type': 'application/x-ndjson'},
+        ('\n'.join(json.dumps(e) for e in events) + '\n').encode(),
+    )
+    out: list[str] = []
+    with pytest.raises(RuntimeError, match='did not start cleanly'):
+        deploy_desk.deploy_desk(
+            confirm=lambda _m: True,
+            token_prompt=lambda _m: _TOKEN,
+            client_id_prompt=lambda _m: 'client-123',
+            secret=_SECRET,
+            output=out.append,
+            http=fake,
+            sleep=lambda _s: None,
+            clock=(lambda t=[0.0]: t.__setitem__(0, t[0] + 1) or t[0]),
+        )
+    joined = '\n'.join(out)
+    assert 'stdout line with [REDACTED]' in joined
+    assert 'Traceback with [REDACTED]' in joined
+    assert 'error reason [REDACTED]' in joined
+    assert _TOKEN not in joined
+    assert _SECRET not in joined
+
+
+def test_failed_health_poll_reports_service_state_redacted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        deploy_desk,
+        '_collect_source_files',
+        lambda _s: [deploy_desk.ROOT / 'src' / 'middleman' / '__init__.py'],
+    )
+    fake = FakeHTTP()
+    fake.push(201, {'url': 'https://mm-desk.example', 'backend': 'b'})
+    fake.push(200, {'ok': True})
+    fake.push(200, {'mode': '0600'})
+    fake.push(200, {'type': 'started'}, headers={'Content-Type': 'application/x-ndjson'})
+    fake.push(503, b'{}')
+    fake.push(200, {'state': f'exited with {_TOKEN} and {_SECRET}'})
+    out: list[str] = []
+    times = iter([0.0, 0.0, 200.0])
+    with pytest.raises(RuntimeError, match='did not become healthy within 90s'):
+        deploy_desk.deploy_desk(
+            confirm=lambda _m: True,
+            token_prompt=lambda _m: _TOKEN,
+            client_id_prompt=lambda _m: 'client-123',
+            secret=_SECRET,
+            output=out.append,
+            http=fake,
+            sleep=lambda _s: None,
+            clock=lambda: next(times),
+        )
+    joined = '\n'.join(out)
+    assert 'Desk service state (HTTP 200):' in joined
+    assert '[REDACTED]' in joined
+    assert _TOKEN not in joined
+    assert _SECRET not in joined
+    assert any(
+        c['method'] == 'GET'
+        and c['url'] == 'https://api.sprites.dev/v1/sprites/mm-desk/services/desk'
+        for c in fake.calls
+    )

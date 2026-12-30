@@ -313,7 +313,7 @@ def _handle_service_stream(
         if not isinstance(event, dict):
             continue
         etype = str(event.get('type') or '')
-        if etype == 'log':
+        if etype in {'log', 'stdout', 'stderr'}:
             data = str(event.get('data') or '')
             if data:
                 output(_redact(data.rstrip(), secrets_to_redact))
@@ -392,10 +392,40 @@ def _start_service(
         output(_redact(text[:500], secrets_to_redact))
 
 
+def _report_service_state(
+    http: HttpFunc,
+    token: str,
+    *,
+    secrets_to_redact: list[str],
+    output: Callable[[str], object],
+) -> None:
+    try:
+        status, _, body = _api_request(
+            http,
+            'GET',
+            f'/v1/sprites/{DESK_NAME}/services/desk',
+            token,
+            step='read desk service state',
+            secrets_to_redact=secrets_to_redact,
+        )
+    except Exception as exc:
+        output(_redact(f'Desk service state unavailable: {exc}', secrets_to_redact))
+        return
+    data = _parse_json(body)
+    if data is not None:
+        state = str(
+            data.get('state') or data.get('status') or json.dumps(data, separators=(',', ':'))
+        )
+    else:
+        state = body.decode('utf-8', errors='replace')
+    output(_redact(f'Desk service state (HTTP {status}): {state[:500]}', secrets_to_redact))
+
+
 def _poll_health(
     http: HttpFunc,
     desk_url: str,
     *,
+    token: str,
     secrets_to_redact: list[str],
     output: Callable[[str], object],
     sleep: Callable[[float], None] = time.sleep,
@@ -418,8 +448,8 @@ def _poll_health(
         if status == 200:
             output('Desk health check passed.')
             return
-        # keep polling on transient statuses
         sleep(2)
+    _report_service_state(http, token, secrets_to_redact=secrets_to_redact, output=output)
     raise RuntimeError(
         f'Step: {step} | HTTP status: {last_status or "unreachable"} | Message: desk did not become healthy within 90s'
     )
@@ -482,7 +512,13 @@ def deploy_desk(
     _start_service(http, sprites_token, env=env, secrets_to_redact=secrets_to_redact, output=output)
 
     _poll_health(
-        http, desk_url, secrets_to_redact=secrets_to_redact, output=output, sleep=sleep, clock=clock
+        http,
+        desk_url,
+        token=sprites_token,
+        secrets_to_redact=secrets_to_redact,
+        output=output,
+        sleep=sleep,
+        clock=clock,
     )
     output(f'WorkOS redirect URI: {desk_url.rstrip("/")}/auth/callback')
     output(
