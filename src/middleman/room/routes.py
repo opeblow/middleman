@@ -70,7 +70,7 @@ function renderConditions(suggested){
   box.innerHTML = '';
   for (const c of list){
     const wrap = document.createElement('label'); wrap.className='cond';
-    const cb = document.createElement('input'); cb.type='checkbox'; cb.value=c.id; cb.checked=suggested.includes(c.id);
+    const cb = document.createElement('input'); cb.type='checkbox'; cb.value=c.id; cb.checked=suggested.slice(0,5).includes(c.id);
     const stance = document.createElement('select'); stance.innerHTML='<option value="need">Need</option><option value="refuse">Refuse</option>';
     wrap.append(cb, document.createTextNode(' '+esc(c.label)+' '), stance); box.append(wrap);
   }

@@ -95,10 +95,10 @@ class RoomService:
     def _suggest(self, mode: Mode, text: str) -> list[str]:
         try:
             matches = self.pinecone.suggest(mode, text)
-            return suggest_conditions(mode, matches)
+            return suggest_conditions(mode, matches)[:MAX_CONDITIONS]
         except Exception:
             _log.warning('Pinecone suggestions unavailable; using full condition list')
-            return [c.id for c in conditions_for(mode)]
+            return [c.id for c in conditions_for(mode)][:MAX_CONDITIONS]
 
     def hear(self, token: str, audio: bytes, content_type: str | None = None) -> dict[str, object]:
         ticket = self._ticket(token)

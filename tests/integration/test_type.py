@@ -116,8 +116,8 @@ def test_typed_pinecone_failure_returns_full_condition_list(
     data = json.loads(resp)
     assert data['transcript'] == '850,000 a year'
     assert data['amount'] == 850000
-    # Full condition list returned when Pinecone fails.
-    assert len(data['conditions']) == 20
+    # Up to MAX_CONDITIONS returned when Pinecone fails.
+    assert len(data['conditions']) == 5
 
 
 def test_audio_pinecone_failure_keeps_transcript_and_amount(
@@ -148,7 +148,7 @@ def test_audio_pinecone_failure_keeps_transcript_and_amount(
     result = json.loads(response)
     assert result['transcript'] == 'eight hundred and fifty thousand naira, no more'
     assert result['amount'] == 850000
-    assert len(result['conditions']) == 20
+    assert len(result['conditions']) == 5
 
 
 def test_typed_count_limit(local_app: LocalApp) -> None:
