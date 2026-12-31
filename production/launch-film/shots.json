@@ -1,0 +1,82 @@
+{
+  "duration": 85.93206349206349,
+  "lines": [
+    {
+      "text": "Two people. One number each. Neither says it out loud.",
+      "start": 0.8,
+      "duration": 5.958775510204082
+    },
+    {
+      "text": "This is The Middleman, a private go-between built on disposable Fly.io Sprites.",
+      "start": 7.458775510204082,
+      "duration": 6.98344671201814
+    },
+    {
+      "text": "A tenant opens a room and types a monthly rent limit.",
+      "start": 15.142222222222223,
+      "duration": 4.088843537414966
+    },
+    {
+      "text": "That number travels straight from the browser to the temporary room, sealed under a one-time ticket.",
+      "start": 19.93106575963719,
+      "duration": 6.982947845804989
+    },
+    {
+      "text": "The long-lived desk never receives it, never stores it, never logs it.",
+      "start": 27.614013605442178,
+      "duration": 5.798684807256236
+    },
+    {
+      "text": "You can tick conditions you care about, then seal your side so it cannot be changed.",
+      "start": 34.112698412698414,
+      "duration": 6.303582766439909
+    },
+    {
+      "text": "A landlord opens a one-time invite from another account and seals a limit of their own.",
+      "start": 41.116281179138326,
+      "duration": 5.898503401360545
+    },
+    {
+      "text": "Both limits stay sealed until the second side is in.",
+      "start": 47.71478458049887,
+      "duration": 4.108798185941043
+    },
+    {
+      "text": "Only then does the room compare them.",
+      "start": 52.523582766439915,
+      "duration": 2.8490249433106576
+    },
+    {
+      "text": "No numbers are traded. No accounts share secrets.",
+      "start": 56.07260770975057,
+      "duration": 5.07374149659864
+    },
+    {
+      "text": "The room reports just one answer: do your limits overlap?",
+      "start": 61.84634920634921,
+      "duration": 4.6787755102040816
+    },
+    {
+      "text": "Then it destroys itself. Visit the Sprite afterwards, and all you get is a 404.",
+      "start": 67.2251247165533,
+      "duration": 8.028344671201815
+    },
+    {
+      "text": "The Middleman. Two secrets in. One answer out. No peeking across.",
+      "start": 75.9534693877551,
+      "duration": 7.97859410430839
+    }
+  ],
+  "shots": {
+    "hero": true,
+    "invite": true,
+    "verdict": true
+  },
+  "room_id": "2008b3628e90a0f2",
+  "verdict": "The verdict\n\nYou overlap.\nGo and\nshake on it.\n\nThe room URL no longer exists. The receipt records the outcome only.\n\nSelf-destruct complete\n\nSave receipt to Box Read verdict aloud Mute",
+  "sprite_status": 200,
+  "videos": [
+    "C:\\Users\\USER\\Documents\\middleman\\production\\launch-film\\raw\\page@0cecdf23c25454c1e12159974d3f51b6.webm",
+    "C:\\Users\\USER\\Documents\\middleman\\production\\launch-film\\raw\\page@89b2a1efd9f1bc0b3d2f322843fb7636.webm"
+  ]
+}

@@ -1,0 +1,7 @@
+[0:v]trim=start=0.000:end=41.500,setpts=PTS-STARTPTS,fps=30,scale=1920:1080:flags=lanczos,setsar=1[v0];
+[1:v]trim=start=42.500:end=58.500,setpts=PTS-STARTPTS,fps=30,scale=1920:1080:flags=lanczos,setsar=1[v1];
+[2:v]trim=start=58.000:end=72.000,setpts=PTS-STARTPTS,fps=30,scale=1920:1080:flags=lanczos,setsar=1[v2];
+[3:v]trim=start=0.000:end=9.000,setpts=PTS-STARTPTS,fps=30,scale=1920:1080:flags=lanczos,setsar=1[v3];
+[v0][v1][v2][v3]concat=n=4:v=1:a=0,format=yuv420p[base];
+[base]subtitles='C\:/Users/USER/Documents/middleman/production/launch-film/captions.srt':force_style='FontName=Arial,FontSize=28,PrimaryColour=&H00FFFFFF,OutlineColour=&H000C0D10,BackColour=&H80000000,BorderStyle=3,Outline=1,Shadow=0,Alignment=2,MarginV=48'[captioned];
+[8:a]volume=1.0[nar];[9:a]volume=0.35,afade=t=in:st=0:d=2,afade=t=out:st=78:d=8[mus];[nar][mus]amix=inputs=2:duration=first:dropout_transition=2,aresample=44100,aformat=channel_layouts=stereo[aout]

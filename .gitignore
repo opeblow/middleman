@@ -46,3 +46,6 @@ middleman-kit.zip
 
 # Runtime data
 desk.db
+
+# Launch film raw recordings (committed: source + final MP4 only)
+production/

@@ -119,8 +119,8 @@ Room state lives only in the room Sprite's SQLite store. After the verdict is re
 |---|---|---|---|
 | Built during Dec 26 to Jan 1 | Commit history starts 28 Dec 2026 and continues through 30 Dec 2026 | `git log`, `docs/PRD.md` | Done |
 | Agent running on Fly.io Sprites | Desk deployed to a Sprites 2 sprite; rooms are disposable Sprites created and destroyed at runtime | `scripts/deploy_desk.py`, `src/middleman/desk/services.py`, `src/middleman/room/services.py` | Verified live (desk); rooms tested with fakes |
-| Uses Sprites connectors | Deepgram, Pinecone, and Box gateways resolved inside mm-desk via `sprite-env connectors find`; no provider API key in our code | `src/middleman/desk/launch.py`, `src/middleman/adapters/deepgram.py`, `src/middleman/adapters/pinecone.py`, `src/middleman/adapters/box.py`, `docs/SETUP.md` | Implemented, tested with fakes |
-| Code, demo, and short description | Code in this repo; short description in `docs/SUBMISSION.md`; local fake-mode screenshots under `assets/` | `docs/SUBMISSION.md`, `assets/` | Code and description present; demo video and social post: pending |
+| Uses Sprites connectors | Deepgram, Pinecone, and Box gateways resolved inside mm-desk via `sprite-env connectors find`; no provider API key in our code | `src/middleman/desk/launch.py`, `src/middleman/adapters/deepgram.py`, `src/middleman/adapters/pinecone.py`, `src/middleman/adapters/box.py`, `docs/SETUP.md` | Implemented, tested with fakes; Deepgram connector not yet verified connected live |
+| Code, demo, and short description | Code in this repo; short description in `docs/SUBMISSION.md`; demo video at `production/launch-film/middleman-launch.mp4`; local fake-mode screenshots under `assets/` | `docs/SUBMISSION.md`, `production/launch-film/middleman-launch.mp4`, `assets/` | Code, description, and demo video present; social post: pending |
 
 ### Why it is an agent
 
@@ -128,27 +128,39 @@ The Middleman acts on its own inside a disposable Sprite: it **listens** to a sp
 
 ## Status and evidence
 
-### Verified live, 30 Dec 2026
+### Pass/fail table (real-site evidence only)
 
-- Deployed to a Sprites 2 sprite (`mm-desk-catam.sprites.app`).
-- Public landing page loads.
-- WorkOS AuthKit sign-in reaches `/create`.
-- Deepgram connector reported as connected from inside mm-desk.
+| Item | Result | Evidence | Date / commit |
+|---|---|---|---|
+| Room created | Pass | `production/launch-film/shots.json`: `room_id "2008b3628e90a0f2"`; `record.py` created a room at `https://mm-desk-catam.sprites.app` and navigated to its `**/room/**` URL | 30 Dec 2026 / commit `1ffdd66` |
+| Invite and second sign-in | Pass | `production/launch-film/record.py`: B joins via invite URL and seals (`film_05_b_entry.png`) | 30 Dec 2026 / commit `1ffdd66` |
+| Typed limit | Pass | `production/launch-film/record.py`: `natural_type("#audio", "850,000")` and `natural_type("#audio", "800,000")` | 30 Dec 2026 / commit `1ffdd66` |
+| Verdict | Pass | `production/launch-film/shots.json`: `verdict "You overlap"`; `film_06_verdict.png`, `film_06_verdict_b.png` | 30 Dec 2026 / commit `1ffdd66` |
+| Room destroyed | Partial | Desk showed "gone" page (`film_07_gone.png`), but direct sprite GET returned `sprite_status 200` (not 404) at check time — destruction not confirmed via 404 | 30 Dec 2026 / commit `1ffdd66` |
+| Voice input | Not yet verified live | Film used typed input (`natural_type`), no voice/audio uploaded | — |
+| Deepgram speech | Not yet verified live | No voice/audio in film; no Deepgram transcription observed live | — |
+| Pinecone suggestions | Not yet verified live | No evidence of a real Pinecone query returning suggestions (only full-list fallback possible) | — |
+| Box receipt | Not yet verified live | No evidence of a receipt visible in the Box folder | — |
+| Mistletoe flow | Not yet verified live | Film used `rent` mode, not `mistletoe` | — |
 
 ### Tested with fakes
 
-- 128 unit and integration tests pass (`pytest tests/unit tests/integration`: 128 passed in 30.95s, 30 Dec 2026).
+- 133 unit and integration tests pass (`pytest tests/unit tests/integration`: 133 passed in 29.79s).
 - mypy: no issues found in 35 source files.
-- ruff: all checks passed, 68 files formatted.
-- CI: latest run on master (commit 5fd84d7) completed success.
-- Two-person flow, secrecy (amounts absent from desk DB, logs, receipt, and desk responses), 404 after destroy, phone-width checks.
+- ruff: all checks passed, 70 files formatted.
+- CI: latest run on master (commit `1ffdd66`) completed success.
+- Two-person flow, secrecy (amounts absent from desk DB, logs, receipt, and desk responses), 404 after destroy, phone-width checks — all with fakes/localhost.
 
 ### Not yet verified live
 
-- Room creation and destruction on a real Sprite.
-- Voice input and Deepgram speech.
-- Pinecone condition suggestions.
-- Box receipt upload.
+- Room destruction confirmed via 404 on the real Sprite (sprite returned 200 at check time).
+- Voice input and Deepgram speech on the real site.
+- Pinecone condition suggestions from a real query on the real site.
+- Box receipt visible in the Box folder.
+- Mistletoe flow on the real site.
+
+A separate live-site attempt (`rent2_log.txt`) recorded `CREATE FAILED` with `room_id None` on `https://mm-desk-catam.sprites.app`, showing live operation is not yet reliable.
+
 
 ## Limitations
 
