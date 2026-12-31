@@ -227,6 +227,11 @@ a { color: inherit; }
 .panel-footnote { display: flex; align-items: center; justify-content: center; gap: 7px; margin: 14px 0 0; color: var(--muted); font-size: 10px; text-align: center; }
 .panel-footnote span { color: var(--gold); font-size: 15px; }
 .create-shell .flow-footer a { color: var(--muted); text-decoration: none; }
+.active-room { margin-top: 18px; padding: 16px 0 18px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.active-room .story-copy { margin: 10px 0 0; max-width: 100%; font-size: 13px; }
+.active-room-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
+.active-room-link { width: auto; min-width: 180px; text-decoration: none; }
+.active-room[hidden] { display: none !important; }
 
 @media (min-width: 1500px) {
   .flow-shell { padding-inline: max(72px, calc((100vw - 1296px) / 2)); }

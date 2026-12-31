@@ -30,6 +30,15 @@
         <div class="privacy-note"><span aria-hidden="true">✳</span><p><strong>Your limit stays yours.</strong><br>The room returns only the result.</p></div>
       </section>
       <section class="setup-panel" aria-label="Choose what to settle">
+        <div id="active-room" class="active-room" hidden>
+          <div class="panel-heading"><div><p class="eyebrow">ACTIVE ROOM</p><h2>You already have a room.</h2></div><span class="panel-count">1 active</span></div>
+          <p id="active-room-copy" class="story-copy">Resume it, or cancel it before starting a new one.</p>
+          <div class="active-room-actions">
+            <a id="active-room-resume" class="primary-button create-button active-room-link" href="/create">Resume room <span aria-hidden="true">→</span></a>
+            <button id="active-room-cancel" class="quiet-button" type="button">Cancel room</button>
+          </div>
+          <p id="active-room-message" class="form-message" aria-live="polite"></p>
+        </div>
         <div class="panel-heading"><div><p class="eyebrow">CHOOSE A MODE</p><h2>What’s the question?</h2></div><span class="panel-count">4 options</span></div>
         <div id="modes" class="mode-grid" role="group" aria-label="Available modes">
           <button class="mode-card" type="button" data-mode="rent" aria-pressed="false"><span class="mode-icon" aria-hidden="true">⌂</span><span class="mode-name">Rent</span><span class="mode-detail">Find a monthly range</span><span class="mode-check" aria-hidden="true">✓</span></button>

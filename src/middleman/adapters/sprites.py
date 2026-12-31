@@ -101,7 +101,7 @@ class SpritesAdapter:
             'DELETE',
             headers=self._headers(),
         )
-        if status != 204:
+        if status not in (200, 202, 204, 404):
             raise AdapterError(f'destroy returned {status}.')
 
     def get_room(self, name: str) -> bool:

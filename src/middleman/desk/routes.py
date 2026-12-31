@@ -156,6 +156,10 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
                 if method == 'POST' and path == '/api/rooms':
                     self._create_room()
                     return
+                if method == 'GET' and path == '/api/rooms/active':
+                    user = self._require_user()
+                    send_json(self, 200, {'room': ctx.service.active_room(user)})
+                    return
                 if method == 'POST' and path == '/api/verdict':
                     self._verdict()
                     return
@@ -274,6 +278,7 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
                     'sprite_url': created.sprite_url,
                     'status': created.status,
                     'invite': created.invite,
+                    'room_url': f'{config.desk_url}/room/{created.id}',
                 },
             )
 

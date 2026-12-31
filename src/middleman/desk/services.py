@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import secrets
 import threading
 import time
@@ -19,6 +20,9 @@ EXPIRY_SECONDS = 30 * 60
 CREATE_LIMIT = 5
 CREATE_WINDOW_SECONDS = 60
 VALID_OUTCOMES = frozenset({'overlap', 'no_overlap', 'mutual', 'not_this_time'})
+DESTROY_CONFIRM_TIMEOUT_SECONDS = 30
+DESTROY_CONFIRM_POLL_SECONDS = 1
+_log = logging.getLogger(__name__)
 
 
 class ServiceError(Exception):
@@ -121,7 +125,13 @@ class DeskService:
             )
             self.repo.update(room_id, sprite_url=url, status='waiting_a')
             return CreatedRoom(room_id, url, 'waiting_a', invite)
-        except Exception:
+        except Exception as exc:
+            _log.warning(
+                'create room failed room=%s sprite=%s status=%s',
+                room_id,
+                sprite_name,
+                getattr(exc, 'args', ('unknown',))[0],
+            )
             try:
                 self.adapters.sprites.destroy_room(sprite_name)
             except Exception:
@@ -301,18 +311,56 @@ class DeskService:
         }.get(outcome, 'The verdict is ready.')
         return readable
 
+    def active_room(self, user: str) -> dict[str, object] | None:
+        for row in self.repo.all():
+            if row.destroyed_at is not None or row.status in ('done', 'failed'):
+                continue
+            if row.a_user != user and row.b_user != user:
+                continue
+            return {
+                'id': row.id,
+                'mode': row.mode,
+                'status': row.status,
+                'created_at': row.created_at,
+                'is_creator': row.a_user == user,
+                'room_url': f'{self.config.desk_url}/room/{row.id}',
+            }
+        return None
+
     def destroy_room(self, room_id: str) -> bool:
         row = self.repo.get(room_id)
         if row is None or row.destroyed_at is not None:
             return True
         try:
-            self.adapters.sprites.destroy_room(row.sprite_name)
-            exists = self.adapters.sprites.get_room(row.sprite_name)
-            if not exists:
-                self.repo.update(room_id, status='done', destroyed_at=int(time.time()), room_key='')
-                return True
-        except Exception:
-            pass
+            try:
+                self.adapters.sprites.destroy_room(row.sprite_name)
+            except Exception as exc:
+                _log.warning(
+                    'destroy request failed room=%s sprite=%s status=%s',
+                    room_id,
+                    row.sprite_name,
+                    getattr(exc, 'args', ('unknown',))[0],
+                )
+            deadline = time.monotonic() + DESTROY_CONFIRM_TIMEOUT_SECONDS
+            while True:
+                exists = self.adapters.sprites.get_room(row.sprite_name)
+                if not exists:
+                    self.repo.update(
+                        room_id, status='done', destroyed_at=int(time.time()), room_key=''
+                    )
+                    _log.info('destroy confirmed room=%s sprite=%s', room_id, row.sprite_name)
+                    return True
+                if time.monotonic() >= deadline:
+                    break
+                time.sleep(DESTROY_CONFIRM_POLL_SECONDS)
+            _log.warning('destroy not confirmed room=%s sprite=%s', room_id, row.sprite_name)
+        except Exception as exc:
+            _log.warning(
+                'destroy check failed room=%s sprite=%s status=%s',
+                room_id,
+                row.sprite_name,
+                getattr(exc, 'args', ('unknown',))[0],
+            )
         self.repo.update(room_id, status='destroy_failed')
         return False
 

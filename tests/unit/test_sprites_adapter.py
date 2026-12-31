@@ -81,6 +81,30 @@ def test_api_error_response_never_appears_in_adapter_error(
     assert seen_headers == [{'Authorization': f'Bearer {token}'}]
 
 
+def test_destroy_room_treats_404_as_already_gone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token_path = write_token(tmp_path / 'sprites_token')
+    calls: list[tuple[str, str]] = []
+
+    def request(
+        url: str,
+        method: str,
+        *,
+        body: bytes | None = None,
+        content_type: str | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> tuple[int, bytes]:
+        calls.append((method, url))
+        return 404, b'{"code":"not_found"}'
+
+    monkeypatch.setattr(sprites_module, '_request', request)
+    monkeypatch.setattr(sprites_module.stat, 'S_IMODE', lambda _mode: 0o600)
+    SpritesAdapter(token_path).destroy_room('mm-room-test')
+
+    assert calls == [('DELETE', f'{API_BASE}/v1/sprites/mm-room-test')]
+
+
 def test_create_response_cannot_forward_token_as_room_url(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
