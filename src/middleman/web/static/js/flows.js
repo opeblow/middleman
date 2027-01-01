@@ -5,6 +5,7 @@
     salary: [['employer', 'Employer'], ['candidate', 'Candidate']],
     mistletoe: [['yes_no', 'Yes or no']]
   };
+  const periods = { rent: ['month', 'year'], salary: ['year', 'month'], price: ['once'], mistletoe: [] };
   let selectedMode = '';
   let selectedRole = '';
   let createInFlight = false;
@@ -81,6 +82,16 @@
       document.querySelectorAll('.mode-card').forEach((option) => {
         option.setAttribute('aria-pressed', String(option === button));
       });
+      const unitSection = document.getElementById('unit-section');
+      const periodSelect = document.getElementById('period');
+      periodSelect.replaceChildren();
+      (periods[selectedMode] || []).forEach((p) => {
+        const o = document.createElement('option');
+        o.value = p; o.textContent = p === 'once' ? 'one-off amount' : p;
+        periodSelect.append(o);
+      });
+      document.getElementById('period-field').hidden = (periods[selectedMode] || []).length < 2;
+      unitSection.hidden = !(periods[selectedMode] || []).length;
       const choices = roleOptions[selectedMode] || [];
       roleList.replaceChildren();
       choices.forEach(([value, label]) => {
@@ -121,7 +132,12 @@
           'Content-Type': 'application/json',
           'X-CSRF-Token': csrf()
         },
-        body: JSON.stringify({ mode: selectedMode, role: selectedRole })
+        body: JSON.stringify({
+          mode: selectedMode,
+          role: selectedRole,
+          currency: document.getElementById('currency').value,
+          period: document.getElementById('period').value || undefined
+        })
       });
       const result = await response.json();
       if (!response.ok) {

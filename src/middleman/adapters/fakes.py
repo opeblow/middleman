@@ -70,7 +70,9 @@ class FakeSpritesAdapter:
         }
 
     def destroy_room(self, name: str) -> None:
-        self._get(name).alive = False
+        room = self.rooms.get(name)  # like the real API, destroying a missing room is fine
+        if room is not None:
+            room.alive = False
 
     def get_room(self, name: str) -> bool:
         room = self.rooms.get(name)
@@ -110,11 +112,13 @@ class FakePineconeAdapter:
 
     def __init__(self) -> None:
         self.fail = False
+        self.calls: list[str] = []
 
     def seed(self) -> None:
         return None
 
     def suggest(self, mode: Mode, text: str) -> list[tuple[str, float]]:
+        self.calls.append(text)
         if self.fail:
             raise AdapterError('pinecone down')
         lower = text.lower()

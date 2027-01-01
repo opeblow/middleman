@@ -13,33 +13,25 @@ Brand assets: [SVG logo](assets/middleman-logo.svg) · [SVG favicon](assets/favi
 
 Live site: https://mm-desk-catam.sprites.app
 
+**Say your number without saying it.** Each person seals a private limit into a computer built for one question; it answers only *do you overlap?*, then it is deleted.
+
+**Try it alone in 60 seconds (no account, simulated, synthetic data):** `/demo`, see [docs/DEMO.md](docs/DEMO.md). Architecture and trust boundaries: [docs/architecture.svg](docs/architecture.svg).
+Final independent assessment: [docs/review/JUDGE-003.md](docs/review/JUDGE-003.md). Earlier reviews: [ASSESSMENT](docs/review/ASSESSMENT.md), [FINAL-002](docs/review/FINAL-002.md).
+Agent qualification: [docs/review/AGENT-QUALIFICATION.md](docs/review/AGENT-QUALIFICATION.md). Security and operations review: [docs/review/SECURITY-003.md](docs/review/SECURITY-003.md).
+Live checks still owed (owner-run, gated): [docs/review/LIVE-QUALIFICATION.md](docs/review/LIVE-QUALIFICATION.md), with a read-only `scripts/live_check.py`.
+
 ## Screens
 
-### Landing
+Captured from the final build in real Chrome against a local instance with fake adapters (synthetic data). Desktop 1440×900; phone 390×844 versions are beside them in `docs/review/screens/`.
 
-![Landing](design-kit/reference-screens/hero.png)
-
-The landing page: two secrets in, one answer out.
-
-### Speak / enter
-
-![Speak](design-kit/reference-screens/speak.png)
-
-Party A or B speaks or types their private limit.
-
-### Verdict
-
-![Verdict](design-kit/reference-screens/verdict.png)
-
-The overlap result and condition matches.
-
-### Gone / destroy
-
-![Gone](design-kit/reference-screens/gone.png)
-
-The room is destroyed; only the receipt remains.
-
-The Middleman helps two people check whether their private limits overlap without either person sending a limit to the long-lived desk. Each browser sends its limit directly to a temporary room. The room applies deterministic rules and reports the result to the desk. This repository is a Hack-mas 2026 prototype; real-provider and live Sprite operation have not been verified, so do not use it for binding financial, employment, housing, or personal decisions.
+| | |
+|---|---|
+| ![Landing](docs/review/screens/final3-d-01-landing.png) | ![Solo hypothetical](docs/review/screens/final3-d-03-solo-hypothetical.png) |
+| **Landing.** The Room loops through its life, labelled ILLUSTRATION. | **Solo demo.** The "$82,000" outcome is a labelled hypothetical. |
+| ![Real room entry](docs/review/screens/final3-d-06-real-entry-b.png) | ![Verdict, steward log and receipt](docs/review/screens/final3-d-09-real-verdict-journal.png) |
+| **Real room (two accounts).** Same machine, same language. | **Verdict, steward log, privacy receipt** ("not a forensic wipe"). |
+| ![Destruction not confirmed](docs/review/screens/final3-d-10-failure-destroy-not-confirmed.png) | ![Recovered](docs/review/screens/final3-d-11-failure-recovered-receipt.png) |
+| **Failure:** destruction is *not confirmed*, so the page does not say gone. | **Recovery:** retry, a 404, then the receipt. |
 
 ## Contents
 
@@ -73,7 +65,7 @@ Each sponsor contributes one piece of the privacy-preserving flow:
 - **Fly.io Sprites** — the disposable room. `scripts/deploy_desk.py` deploys `mm-desk` through the Sprites HTTP API. `src/middleman/desk/services.py` creates a disposable `mm-room-*` Sprite, writes only the room files, and starts `middleman.room.server`. `src/middleman/room/services.py` runs the interaction and the room Sprite is destroyed after the signed answer is reported.
 - **WorkOS AuthKit** — two distinct accounts sign in to the desk. `src/middleman/adapters/workos.py` and `src/middleman/desk/routes.py` handle PKCE login, callback, and session.
 - **Deepgram** — speech-to-text and text-to-speech inside the room. `src/middleman/adapters/deepgram.py` calls the Deepgram gateway with no API key in our code.
-- **Pinecone** — condition suggestions from a fixed list. `src/middleman/adapters/pinecone.py` queries the `middleman-conditions` index; `scripts/seed_pinecone.py` seeds it.
+- **Pinecone** — optional semantic condition suggestions, **opt-in per request**. By default suggestions are matched inside the room against the fixed public list and nothing leaves it. If a person ticks "Also ask Pinecone", `src/middleman/adapters/pinecone.py` queries the `middleman-conditions` index with their words, amounts removed (names and places are **not** removed, and the page says so).
 - **Box** — receipt storage after the verdict. `src/middleman/adapters/box.py` uploads receipts to Box via the connector gateway.
 
 Limits travel browser to room only. The desk never receives, stores, or logs them.
@@ -101,7 +93,7 @@ https://mm-desk-catam.sprites.app
 
 ### Room state and deletion
 
-Room state lives only in the room Sprite's temporary `state.json` file (written atomically). After the verdict is reported, the room is destroyed asynchronously and its Sprite returns 404. The desk never holds the limits.
+Room state lives only in a plain JSON file (`state.json`) on the room Sprite's disk, unencrypted, until the Sprite is destroyed. After the verdict is reported the desk destroys the room and only then, when the Sprites API answers 404, shows it as destroyed. The desk never holds the limits. Before and after screenshots of this review are in `docs/review/screens/`.
 
 ### Verification and audit report
 
@@ -124,11 +116,17 @@ The Desk exposes a public verification page at `/tests` (and JSON at `/api/tests
 | Built during Dec 26 to Jan 1 | Commit history starts 28 Dec 2026 and continues through 30 Dec 2026 | `git log`, `docs/PRD.md` | Done |
 | Agent running on Fly.io Sprites | Desk deployed to a Sprites 2 sprite; rooms are disposable Sprites created and destroyed at runtime | `scripts/deploy_desk.py`, `src/middleman/desk/services.py`, `src/middleman/room/services.py` | Verified live (desk); rooms tested with fakes |
 | Uses Sprites connectors | Deepgram, Pinecone, and Box gateways resolved inside mm-desk via `sprite-env connectors find`; no provider API key in our code | `src/middleman/desk/launch.py`, `src/middleman/adapters/deepgram.py`, `src/middleman/adapters/pinecone.py`, `src/middleman/adapters/box.py`, `docs/SETUP.md` | Implemented, tested with fakes; Deepgram connector not yet verified connected live |
-| Code, demo, and short description | Code in this repo; short description in `docs/SUBMISSION.md`; demo video at `production/launch-film/middleman-launch.mp4`; local fake-mode screenshots under `assets/` | `docs/SUBMISSION.md`, `production/launch-film/middleman-launch.mp4`, `assets/` | Code, description, and demo video present; social post: pending |
+| Code, demo, and short description | Code in this repo; short description in `docs/SUBMISSION.md`; final film plan in `production/launch-film-v2/STORYBOARD.md` (older `production/launch-film/` cut is superseded); local captures in `docs/review/video/final3-*.mp4` | `docs/SUBMISSION.md`, `production/launch-film-v2/STORYBOARD.md`, `docs/review/video/` | Code and description ready; final film needs live shots (owner); social post: drafted, not posted |
 
-### Why it is an agent
+### Why it is an agent (and what it is not)
 
-The Middleman acts on its own inside a disposable Sprite: it **listens** to a spoken limit (Deepgram), **suggests** relevant conditions from a fixed list (Pinecone), **applies** deterministic overlap and condition rules (Python), **reports** only the signed answer to the desk, and then has its temporary room **destroyed**. **No LLM makes the decision** — the outcome comes from pure deterministic code in `src/middleman/domain/rules.py`.
+The **Steward** is a background thread on `mm-desk` (`src/middleman/desk/steward.py`, rules in `src/middleman/domain/steward.py`). With no visitor present it wakes on a timer,
+reads persisted state (a secret-free journal), **decides** from fixed rules what each room needs (expire, clean a half-built room, delete, retry with backoff that survives a restart),
+**acts** on outside resources (Sprites API DELETE, then polls until 404; receipt upload through the Box connector) and explains itself in a "What the steward did" log on the room page.
+Inside each room, deterministic code applies the overlap rules (`src/middleman/domain/rules.py`) and reports one signed bit.
+
+**It is not an LLM agent.** No model decides anything and none sees a limit: adding one would add a leak to a product whose point is that nothing probabilistic or third-party touches the secret.
+Whether that satisfies "a personal agent that lives on a Sprite" is for the organizers; see [docs/review/AGENT-QUALIFICATION.md](docs/review/AGENT-QUALIFICATION.md). Live observation of the Steward is still owed (class U).
 
 ## Status and evidence
 
@@ -149,9 +147,10 @@ The Middleman acts on its own inside a disposable Sprite: it **listens** to a sp
 
 ### Tested with fakes
 
-- 133 unit and integration tests pass (`pytest tests/unit tests/integration`: 133 passed in 29.79s).
-- mypy: no issues found in 35 source files.
-- ruff: all checks passed, 70 files formatted.
+- 265 tests pass on the review branch, merged with upstream `7a8b874` (247 unit and integration with fake adapters, 18 browser tests in real Chrome; baseline at `1ffdd66`: 133 unit and integration).
+- mypy: no issues found in 41 source files.
+- ruff: all checks passed.
+- The review branch additions (solo demo, lifecycle states, privacy receipt, retry-destroy, inference guard) are verified locally and with fakes only; none has been run against live Fly.io.
 - CI: latest run on master (commit `1ffdd66`) completed success.
 - Two-person flow, secrecy (amounts absent from desk DB, logs, receipt, and desk responses), 404 after destroy, phone-width checks — all with fakes/localhost.
 
@@ -187,7 +186,9 @@ A separate live-site attempt (`rent2_log.txt`) recorded `CREATE FAILED` with `ro
 python scripts/local_run.py
 ```
 
-Desk: http://127.0.0.1:8765 · Room: http://127.0.0.1:8766
+Desk: http://127.0.0.1:8765 · Room: http://127.0.0.1:8766 (set `MM_LOCAL_DESK_PORT` / `MM_LOCAL_ROOM_PORT` if those are taken). Solo demo: http://127.0.0.1:8765/demo
+
+Browser tests can use an installed Chrome: `MM_BROWSER_CHANNEL=chrome pytest tests/e2e`.
 
 ### Try a two-person flow
 
@@ -209,10 +210,13 @@ python -m ruff format --check src tests scripts
 - HttpOnly, Secure, SameSite=Lax session cookie; CSRF on POSTs; OAuth state.
 - 128-bit invite, stored hashed, single use; B must differ from A; all user text escaped.
 - Audio capped at 2 MB, never written to disk; request bodies never logged; one seal per role.
-- `ROOM_KEY`: random per-room signing secret shared between desk and room while active — never logged, erased from the desk SQLite DB upon confirmed destruction (retained only as a one-way verdict signature digest for authenticated replay idempotency).
+- `ROOM_KEY`: random per-room signing secret. It is written to the room Sprite **and held in the desk database** until destruction is confirmed (so the desk operator is trusted; see the privacy receipt). Never logged; erased from the desk DB upon confirmed destruction, leaving only a one-way digest of the verdict signature so an authentic late replay can be recognised without exposing the outcome.
 - No API key in any file, env var on a Sprite, log, or git.
 - Limits travel browser to room only; desk never receives, stores, or logs them.
-- Never show "destroyed" unless GET on the Sprite returns 404.
+- Never show "destroyed" unless the Sprites API `GET /v1/sprites/{name}` returns 404. Otherwise the room shows "Destruction NOT confirmed" with a retry.
+- Condition suggestions are matched inside the room; text goes to Pinecone only if the person opts in, with amounts (not names or places) removed.
+- Each verdict leaks one bit, so answered rooms are capped: the same two accounts 2 per topic and 4 in total per 24 h, and each account 4 per topic across all counterparts. A determined attacker with many willing counterparts still learns one bit per room.
+- Not claimed: end-to-end encryption, zero-knowledge, cryptographic erasure.
 
 ## Thanks
 

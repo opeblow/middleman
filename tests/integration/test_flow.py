@@ -122,7 +122,7 @@ def test_full_flow_with_fakes_and_secrecy(local_app: LocalApp) -> None:
     status, _, body = call(
         app, 'POST', f'{sprite_url}api/seal', seal_a, {'Content-Type': 'application/json'}
     )
-    assert status == 200 and json.loads(body) == {'sealed': True}
+    assert status == 200 and json.loads(body) == {'sealed': True, 'sealed_count': 1}
     status, _, _ = call(
         app, 'POST', f'{sprite_url}api/seal', seal_a, {'Content-Type': 'application/json'}
     )
@@ -149,7 +149,7 @@ def test_full_flow_with_fakes_and_secrecy(local_app: LocalApp) -> None:
     status, _, body = call(
         app, 'POST', f'{sprite_url}api/seal', seal_b, {'Content-Type': 'application/json'}
     )
-    assert status == 200 and json.loads(body) == {'sealed': True}
+    assert status == 200 and json.loads(body) == {'sealed': True, 'sealed_count': 2}
 
     # Verdict is reported after the seal reply; room may take a moment to destroy.
     destroyed = False

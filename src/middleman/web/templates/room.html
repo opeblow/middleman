@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F6F7F9">
+  <title>Your room · The Middleman</title>
+  <link rel="icon" type="image/svg+xml" href="/static/assets/favicon.svg">
+  <link rel="stylesheet" href="/static/css/tokens.css">
+  <link rel="stylesheet" href="/static/css/flows.css">
+  <link rel="stylesheet" href="/static/css/lifecycle.css">
+  <link rel="stylesheet" href="/static/css/machine.css">
+  <link rel="stylesheet" href="/static/css/room-status.css">
+</head>
+<body class="room-body">
+  <header class="room-top"><a class="wordmark" href="/" aria-label="The Middleman home">MIDDLE<span>MAN</span></a></header>
+  <main class="room-status" id="main" data-room="__ROOM_ID__" data-csrf="__CSRF__">
+    <p class="k" id="kicker">Step 0</p>
+    <h1 id="headline">Making your<br>computer.</h1>
+    <p id="body">Preparing a disposable room for your secret.</p>
+    <div id="machine" class="machine-wrap"></div>
+    <div id="banner" class="banner" role="alert" hidden></div>
+    <div id="links"><a class="pill" id="open-room" href="/api/rooms/__ROOM_ID__/ticket" hidden>Open your room</a> <button class="pill quiet" id="cancel" type="button" hidden>Cancel room</button> <button class="pill" id="retry" type="button" hidden>Retry destruction now</button> <a class="pill" id="again" href="/create" hidden>Start a new room</a></div>
+    <div id="invite"></div>
+    <section class="life" aria-labelledby="life-title">
+      <h2 id="life-title" class="k">Life of this room</h2>
+      <ol id="lifecycle" class="lc" aria-live="polite"></ol>
+    </section>
+    <details class="journal" id="journal-box">
+      <summary>What the steward did <span id="journal-meta"></span></summary>
+      <p class="help">A small custodian process on the desk that acts on a timer, not only when someone visits. It decides from fixed rules and never sees a limit.</p>
+      <ol id="journal" class="journal-list"></ol>
+    </details>
+    <section id="verdict-tools" class="tools" hidden>
+      <button class="pill" id="receipt" type="button">Download receipt</button>
+      <button class="pill" id="readVerdict" type="button">Read verdict aloud</button>
+      <button class="pill quiet" id="muteVerdict" type="button" aria-pressed="false">Mute</button>
+    </section>
+    <section id="privacy" class="privacy" hidden aria-labelledby="privacy-title">
+      <h2 id="privacy-title">Privacy receipt</h2>
+      <p class="help" id="privacy-destruction"></p>
+      <h3>Revealed</h3><ul id="p-revealed"></ul>
+      <h3>Never sent to the desk</h3><ul id="p-never"></ul>
+      <h3>Third parties</h3><ul id="p-providers"></ul>
+      <h3>Not claimed</h3><ul id="p-not"></ul>
+    </section>
+    <p id="msg" aria-live="polite"></p>
+  </main>
+  <script src="/static/js/lifecycle.js"></script>
+  <script src="/static/js/machine.js"></script>
+  <script src="/static/js/room-status.js"></script>
+</body>
+</html>

@@ -41,14 +41,24 @@
         </div>
         <div class="panel-heading"><div><p class="eyebrow">CHOOSE A MODE</p><h2>What’s the question?</h2></div><span class="panel-count">4 options</span></div>
         <div id="modes" class="mode-grid" role="group" aria-label="Available modes">
+          <button class="mode-card" type="button" data-mode="salary" aria-pressed="false"><span class="mode-icon" aria-hidden="true">↗</span><span class="mode-name">Salary</span><span class="mode-detail">Their max vs your minimum</span><span class="mode-check" aria-hidden="true">✓</span></button>
           <button class="mode-card" type="button" data-mode="rent" aria-pressed="false"><span class="mode-icon" aria-hidden="true">⌂</span><span class="mode-name">Rent</span><span class="mode-detail">Find a monthly range</span><span class="mode-check" aria-hidden="true">✓</span></button>
           <button class="mode-card" type="button" data-mode="price" aria-pressed="false"><span class="mode-icon" aria-hidden="true">◇</span><span class="mode-name">Price</span><span class="mode-detail">Agree on a fair price</span><span class="mode-check" aria-hidden="true">✓</span></button>
-          <button class="mode-card" type="button" data-mode="salary" aria-pressed="false"><span class="mode-icon" aria-hidden="true">↗</span><span class="mode-name">Salary</span><span class="mode-detail">Compare expectations</span><span class="mode-check" aria-hidden="true">✓</span></button>
           <button class="mode-card mode-card-festive" type="button" data-mode="mistletoe" aria-pressed="false"><span class="mode-icon" aria-hidden="true">✳</span><span class="mode-name">Mistletoe</span><span class="mode-detail">A private yes or no</span><span class="mode-check" aria-hidden="true">✓</span></button>
         </div>
         <div id="role-section" class="role-section" hidden>
           <div class="panel-heading role-heading"><div><p class="eyebrow">YOUR SIDE</p><h2 id="role-title">Choose your role</h2></div><span class="step-next">02</span></div>
           <div id="roles" class="role-grid" role="group" aria-labelledby="role-title"></div>
+        </div>
+        <div id="unit-section" class="unit-section" hidden>
+          <p class="eyebrow">THE UNIT BOTH OF YOU WILL SEE</p>
+          <div class="unit-row">
+            <label class="unit-field">Currency
+              <select id="currency" aria-describedby="unit-help"><option value="USD">USD</option><option value="EUR">EUR</option><option value="GBP">GBP</option><option value="CAD">CAD</option><option value="NGN">NGN</option></select></label>
+            <label class="unit-field" id="period-field">Per
+              <select id="period"></select></label>
+          </div>
+          <p id="unit-help" class="help">Both people enter their number in exactly this unit, so a monthly figure can never be compared with a yearly one.</p>
         </div>
         <form method="post" action="/api/rooms" id="create-form" class="create-form">
           __CSRF__

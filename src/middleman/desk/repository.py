@@ -3,6 +3,7 @@ from __future__ import annotations
 import hmac
 import sqlite3
 import threading
+import time
 from dataclasses import dataclass
 
 ACTIVE_STATUSES = (
@@ -13,6 +14,10 @@ ACTIVE_STATUSES = (
     'destroying',
     'destroy_failed',
 )
+PAIR_DECISION_LIMIT = 2  # decided rooms per pair per mode per window
+PAIR_TOTAL_LIMIT = 4  # decided rooms per pair across all modes per window
+USER_DECISION_LIMIT = 4  # decided rooms per ACCOUNT per mode per window, any counterpart
+PAIR_WINDOW_SECONDS = 24 * 60 * 60
 
 
 @dataclass
@@ -32,6 +37,8 @@ class RoomRow:
     created_at: int
     expires_at: int
     destroyed_at: int | None
+    sealed_count: int = 0
+    unit: str = ''
     verdict_sig_hash: str | None = None
 
 
@@ -62,8 +69,18 @@ class Repository:
                 )
                 """
             )
-            cols = {str(r['name']) for r in conn.execute('PRAGMA table_info(rooms)').fetchall()}
-            if 'verdict_sig_hash' not in cols:
+            conn.execute(
+                'CREATE TABLE IF NOT EXISTS journal (id INTEGER PRIMARY KEY AUTOINCREMENT, '
+                'room_id TEXT NOT NULL, ts INTEGER NOT NULL, kind TEXT NOT NULL, '
+                "detail TEXT NOT NULL DEFAULT '')"
+            )
+            conn.execute('CREATE INDEX IF NOT EXISTS journal_room ON journal (room_id, id)')
+            columns = {r['name'] for r in conn.execute('PRAGMA table_info(rooms)')}
+            if 'sealed_count' not in columns:
+                conn.execute('ALTER TABLE rooms ADD COLUMN sealed_count INTEGER NOT NULL DEFAULT 0')
+            if 'unit' not in columns:
+                conn.execute("ALTER TABLE rooms ADD COLUMN unit TEXT NOT NULL DEFAULT ''")
+            if 'verdict_sig_hash' not in columns:
                 conn.execute('ALTER TABLE rooms ADD COLUMN verdict_sig_hash TEXT')
 
     def _connect(self) -> sqlite3.Connection:
@@ -96,8 +113,25 @@ class Repository:
             self._insert(conn, row)
             return None
 
-    def claim_join(self, room_id: str, invite_hash: str, user: str) -> str:
-        """Validate and claim B's slot in one serialized SQLite transaction."""
+    def claim_join(
+        self,
+        room_id: str,
+        invite_hash: str,
+        user: str,
+        *,
+        pair_limit: int = PAIR_DECISION_LIMIT,
+        pair_total_limit: int = PAIR_TOTAL_LIMIT,
+        user_limit: int = USER_DECISION_LIMIT,
+        pair_window: int = PAIR_WINDOW_SECONDS,
+        now: int | None = None,
+    ) -> str:
+        """Validate and claim B's slot in one serialized SQLite transaction.
+
+        Every decided room leaks one bit about the other side's limit. To bound
+        repeated probing between the same two accounts, a pair may hold only
+        `pair_limit` decided rooms per mode (and `pair_total_limit` across modes, so
+        switching topic does not reset the budget) inside a sliding `pair_window`.
+        """
         placeholders = ','.join('?' for _ in ACTIVE_STATUSES)
         with self._lock, self._connect() as conn:
             conn.execute('BEGIN IMMEDIATE')
@@ -121,6 +155,31 @@ class Repository:
             ).fetchone()
             if active_elsewhere is not None:
                 return 'active_user'
+            cutoff = (int(time.time()) if now is None else now) - pair_window
+            decided = conn.execute(
+                'SELECT COUNT(*) AS n FROM rooms WHERE mode = ? AND outcome IS NOT NULL '
+                'AND created_at >= ? AND ((a_user = ? AND b_user = ?) OR (a_user = ? AND b_user = ?))',
+                (row.mode, cutoff, row.a_user, user, user, row.a_user),
+            ).fetchone()
+            if decided is not None and int(decided['n']) >= pair_limit:
+                return 'pair_limit'
+            total = conn.execute(
+                'SELECT COUNT(*) AS n FROM rooms WHERE outcome IS NOT NULL AND created_at >= ? '
+                'AND ((a_user = ? AND b_user = ?) OR (a_user = ? AND b_user = ?))',
+                (cutoff, row.a_user, user, user, row.a_user),
+            ).fetchone()
+            if total is not None and int(total['n']) >= pair_total_limit:
+                return 'pair_total_limit'
+            # Victim-centric budget: a pair cap cannot stop one person being probed by
+            # many fresh accounts, so each account also has a cap across all counterparts.
+            for who in (row.a_user, user):
+                spent = conn.execute(
+                    'SELECT COUNT(*) AS n FROM rooms WHERE mode = ? AND outcome IS NOT NULL '
+                    'AND created_at >= ? AND (a_user = ? OR b_user = ?)',
+                    (row.mode, cutoff, who, who),
+                ).fetchone()
+                if spent is not None and int(spent['n']) >= user_limit:
+                    return 'user_limit' if who == user else 'creator_limit'
             conn.execute(
                 "UPDATE rooms SET b_user = ?, status = 'waiting_b' "
                 "WHERE id = ? AND b_user IS NULL AND status IN ('waiting_a', 'waiting_b')",
@@ -134,8 +193,8 @@ class Repository:
             """
             INSERT INTO rooms (id, sprite_name, sprite_url, mode, a_role, a_user, b_user,
                 invite_hash, room_key, status, outcome, box_file_id, created_at, expires_at,
-                destroyed_at, verdict_sig_hash)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                destroyed_at, unit, verdict_sig_hash)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 row.id,
@@ -153,6 +212,7 @@ class Repository:
                 row.created_at,
                 row.expires_at,
                 row.destroyed_at,
+                row.unit,
                 row.verdict_sig_hash,
             ),
         )
@@ -161,6 +221,32 @@ class Repository:
         with self._lock, self._connect() as conn:
             raw = conn.execute('SELECT * FROM rooms WHERE id = ?', (room_id,)).fetchone()
         return self._row(raw) if raw is not None else None
+
+    def add_event(self, room_id: str, kind: str, detail: str = '', ts: int | None = None) -> None:
+        """Append to the room's journal. Never holds a limit, a key or an invite."""
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                'INSERT INTO journal (room_id, ts, kind, detail) VALUES (?, ?, ?, ?)',
+                (room_id, int(time.time()) if ts is None else ts, kind, detail[:120]),
+            )
+
+    def events(self, room_id: str, limit: int = 14) -> list[tuple[int, str, str]]:
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                'SELECT ts, kind, detail FROM journal WHERE room_id = ? ORDER BY id DESC LIMIT ?',
+                (room_id, limit),
+            ).fetchall()
+        return [(int(r['ts']), str(r['kind']), str(r['detail'])) for r in reversed(rows)]
+
+    def failure_info(self, room_id: str) -> tuple[int, int | None]:
+        """How many confirmations failed and when the last one did (survives restarts)."""
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) AS n, MAX(ts) AS last FROM journal WHERE room_id = ? AND kind = 'verify_failed'",
+                (room_id,),
+            ).fetchone()
+        n = int(row['n']) if row else 0
+        return n, (int(row['last']) if row and row['last'] is not None else None)
 
     def all(self) -> list[RoomRow]:
         with self._lock, self._connect() as conn:
@@ -179,6 +265,7 @@ class Repository:
             'outcome',
             'box_file_id',
             'destroyed_at',
+            'sealed_count',
             'verdict_sig_hash',
         }
         unknown = set(fields) - allowed
@@ -214,5 +301,7 @@ class Repository:
             created_at=int(raw['created_at']),
             expires_at=int(raw['expires_at']),
             destroyed_at=raw['destroyed_at'],
+            sealed_count=int(raw['sealed_count']),
+            unit=str(raw['unit']),
             verdict_sig_hash=raw['verdict_sig_hash'],
         )

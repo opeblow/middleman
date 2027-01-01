@@ -27,7 +27,7 @@ Browser A                    Browser B
       speech-to-text   condition matching
 ```
 
-- **Desk** never receives, stores or logs limits. It holds room metadata only (id, sprite name/url, mode, users, status, outcome, times, box file id, room key hash).
+- **Desk** never receives, stores or logs limits. It holds room metadata only (id, sprite name/url, mode, users, status, sealed count, outcome, times, box file id) **and the room's signing key (`ROOM_KEY`) until destruction is confirmed**. (An earlier version of this page and the README said the key lives on the room only; that was wrong.)
 - **Room** holds one limit per side in `state.json` (dies with the Sprite), decides the overlap in pure `domain` code, reports a one-bit outcome to the desk over a signed callback, then the desk destroys it.
 - **Trust boundaries:** browser↔desk (session cookie + CSRF), browser↔room (ticket, HMAC-signed, single-use, 15 min), room↔desk (signed verdict callback, idempotent, HMAC with `ROOM_KEY`), desk↔external services (adapters, allow-listed endpoints, no service keys on Sprites).
 
@@ -119,16 +119,60 @@ sequenceDiagram
     D-->>Browser: GET /api/rooms/{id} → destroyed, 404 on room URL
 ```
 
-## State machine
+## State machine and lifecycle
+
+Stored status (desk SQLite):
 
 ```
-creating → waiting_a → waiting_b → deciding → destroying → done
-  │           │           │
-  └─→ failed  └─→ expired └─→ expired (then destroy)
-destroying → destroy_failed (retry on every desk sweep; never show "destroyed")
+creating → waiting_a → waiting_b → deciding → done
+  │           │           │           │
+  └─→ failed  └───────────┴─→ (expiry/cancel) → destroy → done (no outcome)
+any destroy that is not confirmed → destroy_failed (retried; never shown as destroyed)
 ```
 
-Sweep runs on a dedicated background thread inside `mm-desk` with per-room locking (and never blocks incoming HTTP requests).
+What the person sees is a pure function of that row (`domain/lifecycle.py`), so the UI,
+the API and the tests cannot disagree. Phases and the five stages:
+
+| Phase | Meaning | Stage row that is active |
+|---|---|---|
+| `creating` | desk is building the Sprite | Room created |
+| `waiting_partner` | room exists, nobody has joined | Second person joined |
+| `sealing` | B joined; `sealed_count` of 2 (signed by the room) | Limits sealed (n of 2) |
+| `deciding` | both sealed, verdict not yet reported | Verdict reached |
+| `destroy_pending` | verdict in; waiting for the Sprites API to answer 404 | Destroying — waiting for the 404 |
+| `destroy_failed` | destruction **not** confirmed; desk retries, a party may retry now | Destruction NOT confirmed (failed) |
+| `destroyed` | `destroyed_at` set: the Sprites API answered 404 | all done |
+| `closed_unused` | cancelled/expired before a verdict, destruction confirmed | — |
+| `failed` | creation failed and the partial Sprite was verifiably removed | Room created (failed) |
+
+A failed creation whose cleanup also fails stays on the retry list (`destroy_failed`), so a
+half-built Sprite cannot be orphaned. Destroy attempts are single-flight per room and the
+Steward retries a stuck room with backoff (20 s, 40 s, ... capped at 5 min; the failure count lives in the journal, so it survives a restart).
+
+The sweep runs on a dedicated background thread inside `mm-desk` (the Steward, `desk/steward.py`, every 15 s) with per-room locking, and never blocks incoming HTTP requests. A sleeping Sprite runs no timer, so it catches up on wake.
+
+## Data flow added in this review
+
+- `POST /api/progress` (room → desk): `{"room","sealed":1|2}` signed with `ROOM_KEY`. A count only;
+  monotonic, so replays are harmless; ignored (identically) once the room is destroyed.
+- `POST /api/verdict`: after destruction the key is gone, so a late callback is authenticated against
+  a stored one-way digest of the original signature *before* the outcome is inspected; anyone else
+  gets 401 whatever they claim, so the stored outcome cannot be probed.
+- `GET /api/rooms/{id}/privacy`: what was revealed, never sent to the desk, which third parties may
+  have touched it, and what is explicitly **not claimed**. Destruction state is read live.
+- `POST /api/rooms/{id}/retry-destroy` (CSRF, either party): re-runs destroy-and-verify.
+- `GET /demo`: static solo walkthrough. No account, no server calls; the verdict is computed in the
+  browser by `rules.js`, a port of `domain/rules.py` checked against shared vectors.
+
+## Inference budget
+
+One verdict is one bit about the other side's limit. Repeated rooms between the same two accounts
+let a patient user binary-search it. The desk therefore allows a pair at most 2 decided rooms per
+mode per 24 h (`PAIR_DECISION_LIMIT`) and 4 across all modes (`PAIR_TOTAL_LIMIT`), so changing topic does not reset
+the budget. Because a second account defeats any pair cap, each **account** is also capped at 4 decided
+rooms per mode across all counterparts (`USER_DECISION_LIMIT`), so one person cannot be probed indefinitely by
+fresh throwaway accounts. The window slides (it is not a calendar day). This bounds, it does not prevent:
+a single bit per room is still a bit, and the demo's on-page counter is an illustration, not a control.
 
 ## Data model
 
@@ -160,3 +204,32 @@ Limits never touch the desk. Receipt holds room id, mode, outcome, times — no 
 | Browser ↔ Room | Ticket = base64url(json) . HMAC_SHA256(ROOM_KEY), 15 min, single use | entry, hear, seal |
 | Room ↔ Desk | POST /api/verdict with X-Signature HMAC_SHA256(body, ROOM_KEY) | outcome integrity |
 | Desk ↔ Services | Direct Sprites token file on desk only; connector gateways for sponsor services | restricted Sprites token and sponsor connector credentials |
+
+## What this architecture does and does not give you
+
+- **Gives:** the long-lived desk and its database never see a limit; a one-bit verdict; a visible,
+  verified-by-404 lifecycle; bounded repeat probing.
+- **Does not give:** protection from the operator. The desk operator writes the room's code and
+  holds its key, so a malicious desk could ship a room that leaks limits or forge a verdict. Fly.io
+  can inspect a running Sprite. Room state is plain JSON on the Sprite disk until destruction; the
+  Sprites API's 404 is not a forensic wipe. There is no end-to-end encryption, no zero-knowledge
+  proof and no cryptographic erasure, and the product never says otherwise.
+- **Desk compromise:** the Sprites token on `mm-desk` is org-wide (prefix restriction was refused
+  by the API). Anyone who owns the desk can create or delete any Sprite in that Fly organisation.
+  Use a dedicated organisation and revoke the token after the event.
+
+
+## The Room drawing and units (MIDDLEMAN-002)
+
+- `web/static/js/machine.js` draws the disposable computer as one SVG and is driven only by a lifecycle phase
+  (`creating`, `waiting_partner`, `sealing`, `deciding`, `destroy_pending`, `destroy_failed`, `destroyed`,
+  `closed_unused`, `failed`) plus the signed seal count and the outcome. It never receives a limit. The tombstone
+  ("Gone") is drawn only for `destroyed`/`closed_unused`, which the desk reports only after a confirmed 404.
+  A simulated room (solo demo) is hatched, dashed and stamped, and its tombstone reads "Simulated".
+  *Requested* and *pending* destruction are one observable desk state (the desk sends the DELETE and polls for the
+  404 inside one call), so the UI shows one state and does not pretend to see two. *Both sealed* and *computing*
+  are likewise one state from the desk's view. `tests/e2e/test_machine.py` pins these rules.
+- `domain/units.py` fixes a money room to a currency and period chosen by the creator (`USD/year`), stored on the
+  desk row, written to the room's config, shown to both people next to the amount field. A monthly and a yearly
+  figure can no longer be compared by accident.
+- Condition suggestions: `domain.conditions.match_conditions` matches locally; Pinecone is opt-in.

@@ -11,7 +11,7 @@ from playwright.sync_api import expect, sync_playwright
 
 from tests.integration.test_flow import call, sign_in
 
-from .conftest import LocalApp
+from .conftest import LocalApp, launch_browser
 
 
 def test_two_browsers_reach_verdict_and_destroyed(local_app: LocalApp, tmp_path: Path) -> None:
@@ -45,7 +45,7 @@ def test_two_browsers_reach_verdict_and_destroyed(local_app: LocalApp, tmp_path:
     ticket_b = urllib.parse.parse_qs(urllib.parse.urlsplit(room_entry_b).query)['t'][0]
 
     with sync_playwright() as pw:
-        browser = pw.chromium.launch()
+        browser = launch_browser(pw)
         ctx_a = browser.new_context()
         ctx_b = browser.new_context()
         pa = ctx_a.new_page()
@@ -106,16 +106,18 @@ def test_two_browsers_reach_verdict_and_destroyed(local_app: LocalApp, tmp_path:
 
 def test_reduced_motion_uses_png_still(local_app: LocalApp) -> None:
     with sync_playwright() as pw:
-        browser = pw.chromium.launch()
+        browser = launch_browser(pw)
         page = browser.new_page(reduced_motion='reduce')
         page.goto(local_app.desk_url + '/')
-        expect(page.locator('#hero-image')).to_have_attribute('src', '/static/assets/hero.png')
+        expect(page.locator('.step-card img').first).to_have_attribute(
+            'src', '/static/assets/speak.png'
+        )
         browser.close()
 
 
 def test_fake_login_is_branded_and_responsive(local_app: LocalApp, tmp_path: Path) -> None:
     with sync_playwright() as pw:
-        browser = pw.chromium.launch()
+        browser = launch_browser(pw)
         page = browser.new_page(viewport={'width': 1440, 'height': 900})
         page.goto(local_app.desk_url + '/auth/login?next=%2Fcreate')
         expect(page.get_by_role('heading', name='Step inside.')).to_be_visible()
@@ -134,7 +136,7 @@ def test_fake_login_is_branded_and_responsive(local_app: LocalApp, tmp_path: Pat
 
 def test_signed_in_setup_is_responsive_and_usable(local_app: LocalApp, tmp_path: Path) -> None:
     with sync_playwright() as pw:
-        browser = pw.chromium.launch()
+        browser = launch_browser(pw)
         page = browser.new_page(viewport={'width': 1440, 'height': 900})
         page.goto(local_app.desk_url + '/auth/login?next=%2Fcreate')
         page.get_by_label('Choose a demo account name').fill('alice')
@@ -161,7 +163,7 @@ def test_signed_in_setup_is_responsive_and_usable(local_app: LocalApp, tmp_path:
             if width == 390:
                 page.screenshot(path=str(tmp_path / 'setup-mobile.png'), full_page=True)
         page.goto(local_app.desk_url + '/room/layout-check')
-        expect(page.locator('#status-art-image')).to_be_visible()
+        expect(page.locator('#machine .mc-svg')).to_be_visible()
         for width, height in ((1440, 900), (390, 844), (360, 800)):
             page.set_viewport_size({'width': width, 'height': height})
             assert page.evaluate('document.documentElement.scrollWidth === window.innerWidth')
@@ -183,7 +185,7 @@ def test_signed_out_invitee_can_sign_in_and_reach_room(local_app: LocalApp) -> N
     invite_url = f'{app.desk_url}/r/{created["id"]}?i={created["invite"]}'
 
     with sync_playwright() as pw:
-        browser = pw.chromium.launch()
+        browser = launch_browser(pw)
         page = browser.new_page()
         errors: list[str] = []
         page.on(
@@ -242,7 +244,7 @@ def test_mistletoe_browser_choices_are_explicit(
     entry_b = str(headers['Location'])
 
     with sync_playwright() as pw:
-        browser = pw.chromium.launch()
+        browser = launch_browser(pw)
         page_a = browser.new_page()
         page_b = browser.new_page()
         page_a.goto(entry_a)

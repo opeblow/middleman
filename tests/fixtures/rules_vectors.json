@@ -1,0 +1,203 @@
+[
+ {
+  "payer": {
+   "amount": 2000,
+   "conditions": []
+  },
+  "receiver": {
+   "amount": 1850,
+   "conditions": []
+  },
+  "outcome": "overlap"
+ },
+ {
+  "payer": {
+   "amount": 1850,
+   "conditions": []
+  },
+  "receiver": {
+   "amount": 1850,
+   "conditions": []
+  },
+  "outcome": "overlap"
+ },
+ {
+  "payer": {
+   "amount": 1849,
+   "conditions": []
+  },
+  "receiver": {
+   "amount": 1850,
+   "conditions": []
+  },
+  "outcome": "no_overlap"
+ },
+ {
+  "payer": {
+   "amount": 1,
+   "conditions": []
+  },
+  "receiver": {
+   "amount": 1,
+   "conditions": []
+  },
+  "outcome": "overlap"
+ },
+ {
+  "payer": {
+   "amount": 1000000000000,
+   "conditions": []
+  },
+  "receiver": {
+   "amount": 1000000000000,
+   "conditions": []
+  },
+  "outcome": "overlap"
+ },
+ {
+  "payer": {
+   "amount": 2000,
+   "conditions": [
+    [
+     "pets",
+     "need"
+    ]
+   ]
+  },
+  "receiver": {
+   "amount": 1850,
+   "conditions": [
+    [
+     "pets",
+     "refuse"
+    ]
+   ]
+  },
+  "outcome": "no_overlap"
+ },
+ {
+  "payer": {
+   "amount": 2000,
+   "conditions": [
+    [
+     "pets",
+     "refuse"
+    ]
+   ]
+  },
+  "receiver": {
+   "amount": 1850,
+   "conditions": [
+    [
+     "pets",
+     "need"
+    ]
+   ]
+  },
+  "outcome": "no_overlap"
+ },
+ {
+  "payer": {
+   "amount": 2000,
+   "conditions": [
+    [
+     "pets",
+     "need"
+    ]
+   ]
+  },
+  "receiver": {
+   "amount": 1850,
+   "conditions": [
+    [
+     "pets",
+     "need"
+    ]
+   ]
+  },
+  "outcome": "overlap"
+ },
+ {
+  "payer": {
+   "amount": 2000,
+   "conditions": [
+    [
+     "pets",
+     "refuse"
+    ]
+   ]
+  },
+  "receiver": {
+   "amount": 1850,
+   "conditions": [
+    [
+     "pets",
+     "refuse"
+    ]
+   ]
+  },
+  "outcome": "overlap"
+ },
+ {
+  "payer": {
+   "amount": 2000,
+   "conditions": [
+    [
+     "pets",
+     "need"
+    ]
+   ]
+  },
+  "receiver": {
+   "amount": 1850,
+   "conditions": [
+    [
+     "parking",
+     "refuse"
+    ]
+   ]
+  },
+  "outcome": "overlap"
+ },
+ {
+  "payer": {
+   "amount": 1000,
+   "conditions": [
+    [
+     "pets",
+     "need"
+    ]
+   ]
+  },
+  "receiver": {
+   "amount": 1850,
+   "conditions": []
+  },
+  "outcome": "no_overlap"
+ },
+ {
+  "payer": {
+   "amount": 2000,
+   "conditions": [
+    [
+     "pets",
+     "need"
+    ],
+    [
+     "parking",
+     "need"
+    ]
+   ]
+  },
+  "receiver": {
+   "amount": 1850,
+   "conditions": [
+    [
+     "parking",
+     "refuse"
+    ]
+   ]
+  },
+  "outcome": "no_overlap"
+ }
+]

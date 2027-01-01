@@ -11,6 +11,8 @@ ROOM_FILES = (
     'middleman/domain/__init__.py',
     'middleman/domain/amounts.py',
     'middleman/domain/conditions.py',
+    'middleman/domain/redaction.py',
+    'middleman/domain/units.py',
     'middleman/domain/rules.py',
     'middleman/security/__init__.py',
     'middleman/security/tickets.py',
@@ -25,8 +27,8 @@ ROOM_FILES = (
     'middleman/room/routes.py',
     'middleman/room/services.py',
     'middleman/room/state.py',
-    'middleman/web/static/assets/speak.webp',
-    'middleman/web/static/assets/speak.png',
+    'middleman/web/static/css/machine.css',
+    'middleman/web/static/js/machine.js',
 )
 
 

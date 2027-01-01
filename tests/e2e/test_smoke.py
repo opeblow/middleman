@@ -4,16 +4,16 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-from .conftest import LocalApp
+from .conftest import LocalApp, launch_browser
 
 
 def test_landing_loads(local_app: LocalApp, tmp_path: Path) -> None:
     with sync_playwright() as pw:
-        browser = pw.chromium.launch()
+        browser = launch_browser(pw)
         page = browser.new_page(viewport={'width': 1440, 'height': 900})
         page.goto(local_app.desk_url + '/')
         expect(
-            page.get_by_role('heading', name='Two secrets in. One answer out. No peeking across.')
+            page.get_by_role('heading', name='Say your number without saying it.')
         ).to_be_visible()
         # The app script tag must be present.
         assert page.locator('script[src="/static/js/app.js"]').count() == 1

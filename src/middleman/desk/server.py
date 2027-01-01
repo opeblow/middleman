@@ -13,6 +13,7 @@ from middleman.config import Config
 from .repository import Repository
 from .routes import DeskContext, make_handler
 from .services import DeskService
+from .steward import Steward
 
 
 def build_context(config: Config, adapters: AdapterBundle | None = None) -> DeskContext:
@@ -44,12 +45,13 @@ def main() -> None:
         threading.Thread(
             target=seed_conditions, args=(context.adapters.pinecone,), daemon=True
         ).start()
-    context.service.start_sweeper()
+    steward = Steward(context.service)
+    steward.start()  # acts on its own, not only when someone visits
     server = make_server(context, '0.0.0.0', int(os.environ.get('PORT', '8765')))
     try:
         server.serve_forever()
     finally:
-        context.service.stop_sweeper()
+        steward.stop()
 
 
 if __name__ == '__main__':

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import time
 import urllib.parse
 
 import pytest
@@ -87,9 +88,15 @@ def test_mistletoe_seal_outcomes(
     assert status == 302
     ticket_b = _ticket(app, bob, room_id)
 
-    assert _seal(app, sprite_url, ticket_a, answer_a) == {'sealed': True}
-    assert _seal(app, sprite_url, ticket_b, answer_b) == {'sealed': True}
+    assert _seal(app, sprite_url, ticket_a, answer_a) == {'sealed': True, 'sealed_count': 1}
+    assert _seal(app, sprite_url, ticket_b, answer_b) == {'sealed': True, 'sealed_count': 2}
 
-    status, _, body = call(app, 'GET', f'{app.desk_url}/api/rooms/{room_id}', headers=alice)
-    assert status == 200
+    # The room reports its verdict in the background; wait (bounded) for it to arrive.
+    deadline = time.monotonic() + 15
+    while True:
+        status, _, body = call(app, 'GET', f'{app.desk_url}/api/rooms/{room_id}', headers=alice)
+        assert status == 200
+        if 'outcome' in json.loads(body) or time.monotonic() > deadline:
+            break
+        time.sleep(0.05)
     assert json.loads(body)['outcome'] == expected

@@ -34,6 +34,7 @@ from middleman.security.sessions import (
     verify_session_claims,
 )
 
+from .repository import PAIR_DECISION_LIMIT
 from .services import DeskService, ServiceError
 from .test_report import load_test_report, render_tests_page
 
@@ -131,6 +132,12 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
                     script = '<script src="/static/js/app.js"></script>'
                     send_html(self, 200, self._template('hero.html', script=script))
                     return
+                if method == 'GET' and path == '/demo':
+                    page = self._template('demo.html').replace(
+                        '__PAIR_LIMIT__', str(PAIR_DECISION_LIMIT)
+                    )
+                    send_html(self, 200, page)
+                    return
                 if method == 'GET' and path == '/static/js/app.js':
                     body = (_WEB.parent / 'static' / 'js' / 'app.js').read_bytes()
                     send_bytes(self, 200, body, 'application/javascript; charset=utf-8')
@@ -188,6 +195,9 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
                     return
                 if method == 'POST' and path == '/api/verdict':
                     self._verdict()
+                    return
+                if method == 'POST' and path == '/api/progress':
+                    self._progress()
                     return
                 if len(segments) >= 2 and segments[0] == 'r':
                     if method == 'GET':
@@ -296,7 +306,15 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
             role = data.get('role')
             if not isinstance(mode, str) or not isinstance(role, str):
                 raise HttpError(400, 'mode and role required')
-            created = ctx.service.create_room(mode, role, user)
+            currency = data.get('currency')
+            period = data.get('period')
+            created = ctx.service.create_room(
+                mode,
+                role,
+                user,
+                currency if isinstance(currency, str) else None,
+                period if isinstance(period, str) else None,
+            )
             ctx.service.invites[(created.id, user)] = created.invite
             send_json(
                 self,
@@ -317,74 +335,28 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
                 target = f'/r/{room_id}?i={urllib.parse.quote(invite, safe="")}'
                 redirect(self, f'/auth/login?next={urllib.parse.quote(target, safe="")}')
                 return
-            url = ctx.service.join(room_id, invite, user)
+            try:
+                url = ctx.service.join(room_id, invite, user)
+            except ServiceError as exc:
+                page = self._template('invite_error.html').replace(
+                    '__MESSAGE__', escape(exc.message)
+                )
+                send_html(self, exc.status, page)
+                return
             redirect(self, url)
 
         def _room_page(self, room_id: str) -> None:
             user, sid = self._require_session()
             csrf = csrf_token(user, config.secret, sid)
             page = (
-                '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-                '<title>The Middleman - Your room</title><link rel="stylesheet" href="/static/css/tokens.css">'
-                '<link rel="stylesheet" href="/static/css/flows.css">'
-                '<style>body{position:relative;min-height:100vh;overflow-x:hidden;padding:40px clamp(20px,5vw,72px)}'
-                '.room-status{position:relative;z-index:1;width:min(100%,760px);padding-top:clamp(40px,12vh,130px)}'
-                '.room-status h1{font:600 clamp(46px,6vw,72px)/.99 "Inter Display",Inter,sans-serif;letter-spacing:-.06em;margin:12px 0 20px}'
-                '.room-status #body{max-width:520px}.status-art{position:absolute;right:3vw;top:13vh;width:min(45vw,560px);aspect-ratio:1;opacity:.72;pointer-events:none}.status-art img{width:100%;height:100%;object-fit:contain}'
-                'p{color:var(--body);line-height:1.6}.pill{display:inline-block;background:var(--ink);color:#fff;border:0;border-radius:99px;padding:14px 26px;font-weight:600;text-decoration:none;min-height:44px;cursor:pointer}'
-                'input{font:inherit;padding:12px;border:1px solid var(--line);border-radius:8px;min-width:0;max-width:100%;width:min(480px,100%)}'
-                'p.k{color:var(--muted);font-size:14px}'
-                '@media(max-width:600px){body{padding:24px 20px}.room-status{padding-top:40px}.status-art{top:70px;right:0;width:70vw;opacity:.18}#links{display:flex;flex-wrap:wrap;gap:10px}#invite{margin-top:14px}#invite input{width:100%}.pill{padding-inline:18px}}</style>'
-                '<div class="status-art" aria-hidden="true"><img id="status-art-image" src="/static/assets/hero.webp" data-still="/static/assets/hero.png" alt=""></div>'
-                '<main class="room-status"><p class="k" id="kicker">Step 0</p><h1 id="headline">Making your<br>computer.</h1>'
-                '<p id="body">Preparing a disposable room for your secret.</p>'
-                f'<div id="links"><a class="pill" href="/api/rooms/{escape(room_id)}/ticket">Open your room</a> '
-                '<button class="pill" id="cancel" type="button">Cancel room</button></div>'
-                '<div id="invite"></div><p id="msg" aria-live="polite"></p></main><script>'
-                f'const rid={json.dumps(room_id)};'
-                f'const csrf={json.dumps(csrf)};'
-                "const esc=s=>String(s).replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'})[c]);"
-                'let inviteRendered=false,verdictRendered=false,verdictAudio=null,muted=false;'
-                "async function poll(){const r=await fetch('/api/rooms/'+rid);if(!r.ok){document.getElementById('msg').textContent='Sign in to view this room';return}"
-                "const d=await r.json();const k=document.getElementById('kicker'),h=document.getElementById('headline'),b=document.getElementById('body'),inv=document.getElementById('invite');"
-                "const nextArt=d.destroyed?'/static/assets/gone.webp':d.outcome?'/static/assets/verdict.webp':'/static/assets/hero.webp';"
-                "const artEl=document.getElementById('status-art-image');if(!artEl.src.endsWith(nextArt))artEl.src=nextArt;"
-                "if(d.outcome){k.textContent='The verdict';"
-                "const headlines={overlap:'You overlap.<br>Go and<br><em>shake on it.</em>',"
-                "no_overlap:'No overlap.<br>Nothing else<br><em>to report.</em>',"
-                "mutual:'It is<br><em>mutual.</em>',not_this_time:'Not this<br><em>time.</em>'};"
-                "h.innerHTML=(headlines[d.outcome]||'The verdict<br>is ready.').replace('<em>','<span style=\"color:var(--muted)\">').replace('</em>','</span>');"
-                "b.textContent=d.destroyed?'The room URL no longer exists. The receipt records the outcome only.':'Deciding...';"
-                'if(!verdictRendered){verdictRendered=true;'
-                'inv.innerHTML=\'<button class="pill" id="receipt" type="button">Save receipt to Box</button> \'+'
-                '\'<button class="pill" id="readVerdict" type="button">Read verdict aloud</button> \'+'
-                '\'<button class="pill" id="muteVerdict" type="button" aria-pressed="false">Mute</button>\';'
-                "const rb=document.getElementById('receipt');rb.onclick=async()=>{rb.disabled=true;const rr=await fetch('/api/rooms/'+rid+'/receipt');"
-                "if(!rr.ok){rb.textContent='Receipt pending — retry';rb.disabled=false;return}"
-                "const link=document.createElement('a');link.href=URL.createObjectURL(await rr.blob());link.download='middleman-receipt.txt';link.click();"
-                'URL.revokeObjectURL(link.href);rb.disabled=false};'
-                "const mb=document.getElementById('muteVerdict');"
-                "mb.onclick=()=>{muted=!muted;mb.textContent=muted?'Unmute':'Mute';mb.setAttribute('aria-pressed',String(muted));if(verdictAudio)verdictAudio.muted=muted};"
-                "document.getElementById('readVerdict').onclick=async()=>{const rr=await fetch('/api/rooms/'+rid+'/speech');"
-                "if(!rr.ok){document.getElementById('msg').textContent='Speech is unavailable right now.';return}"
-                'const url=URL.createObjectURL(await rr.blob());verdictAudio=new Audio(url);verdictAudio.muted=muted;'
-                'verdictAudio.onended=()=>{URL.revokeObjectURL(url);verdictAudio=null};'
-                "try{await verdictAudio.play()}catch(e){document.getElementById('msg').textContent='Tap to play the verdict audio.'}}};"
-                "if(d.destroyed){document.getElementById('links').innerHTML='<p class=\"k\">Self-destruct complete</p>'}}"
-                "else{k.textContent='Your computer is ready';h.innerHTML='Your secret.<br>Your room.<br><span style=\"color:var(--muted)\">Your call.</span>';"
-                "b.textContent='Open your room to enter a limit. Share the invite when you are ready.';"
-                "if(!inviteRendered){const ir=await fetch('/api/rooms/'+rid+'/invite');if(ir.ok){const j=await ir.json();inviteRendered=true;inv.innerHTML='<input readonly value=\"'+esc(j.invite_url)+'\"> <button class=\"pill\" onclick=\"navigator.clipboard.writeText(this.previousElementSibling.value)\">Copy link</button>'}}}"
-                'if(!d.destroyed) setTimeout(poll,1500)}poll();'
-                "document.getElementById('cancel').onclick=async()=>{const b=document.getElementById('cancel');b.disabled=true;"
-                "document.getElementById('msg').textContent='Cancelling room...';"
-                "const r=await fetch('/api/rooms/'+rid+'/cancel',{method:'POST',headers:{'X-CSRF-Token':csrf}});"
-                "const d=await r.json();if(!r.ok){document.getElementById('msg').textContent=d.message||'Could not cancel';b.disabled=false;return}"
-                "document.getElementById('msg').textContent='Room deletion verified.';document.getElementById('links').replaceChildren()};</script>"
+                self._template('room.html')
+                .replace('__ROOM_ID__', escape(room_id))
+                .replace('__CSRF__', escape(csrf))
             )
             send_html(self, 200, page)
 
         def _room_api(self, method: str, segments: list[str]) -> None:
-            user = self._require_user()
+            user, sid = self._require_session()
             room_id = segments[2]
             if method == 'GET' and len(segments) >= 4:
                 tail = segments[3]
@@ -401,6 +373,9 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
                         self, 200, ctx.service.receipt(room_id, user), 'text/plain; charset=utf-8'
                     )
                     return
+                if tail == 'privacy':
+                    send_json(self, 200, ctx.service.privacy_receipt(room_id, user))
+                    return
                 if tail == 'speech':
                     text = ctx.service.speech_text(room_id, user)
                     send_bytes(self, 200, ctx.adapters.deepgram.speak(text), 'audio/mpeg')
@@ -409,6 +384,10 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
                 return
             if method == 'GET':
                 send_json(self, 200, ctx.service.status(room_id, user))
+                return
+            if method == 'POST' and len(segments) == 4 and segments[3] == 'retry-destroy':
+                self._check_header_csrf(user, sid)
+                send_json(self, 200, ctx.service.retry_destroy(room_id, user))
                 return
             send_json(self, 404, {'message': 'Not found'})
 
@@ -426,6 +405,21 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
             if not isinstance(room, str) or not isinstance(outcome, str):
                 raise HttpError(400, 'bad types')
             ctx.service.verdict(room, outcome, signature, body)
+            send_json(self, 200, {'ok': True})
+
+        def _progress(self) -> None:
+            body = read_body(self, MAX_JSON_BYTES)
+            signature = self.headers.get('X-Signature', '')
+            try:
+                data = json.loads(body)
+            except ValueError as exc:
+                raise HttpError(400, 'invalid json') from exc
+            if not isinstance(data, dict) or set(data) != {'room', 'sealed'}:
+                raise HttpError(400, 'unknown fields')
+            room, sealed = data['room'], data['sealed']
+            if not isinstance(room, str) or not isinstance(sealed, int) or isinstance(sealed, bool):
+                raise HttpError(400, 'bad types')
+            ctx.service.progress(room, sealed, signature, body)
             send_json(self, 200, {'ok': True})
 
         def _cancel_room(self, room_id: str) -> None:
