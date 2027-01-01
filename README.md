@@ -13,6 +13,8 @@ Brand assets: [SVG logo](assets/middleman-logo.svg) · [SVG favicon](assets/favi
 
 Live site: https://mm-desk-catam.sprites.app
 
+**Try it alone in 60 seconds (no account, synthetic data):** `/demo` — see [docs/DEMO.md](docs/DEMO.md). Independent review: [docs/review/ASSESSMENT.md](docs/review/ASSESSMENT.md).
+
 ## Screens
 
 ### Landing
@@ -101,7 +103,7 @@ https://mm-desk-catam.sprites.app
 
 ### Room state and deletion
 
-Room state lives only in the room Sprite's SQLite store. After the verdict is reported, the room is destroyed and its Sprite returns 404. The desk never holds the limits.
+Room state lives only in a plain JSON file (`state.json`) on the room Sprite's disk, unencrypted, until the Sprite is destroyed. After the verdict is reported the desk destroys the room and only then, when the Sprites API answers 404, shows it as destroyed. The desk never holds the limits. Before and after screenshots of this review are in `docs/review/screens/`.
 
 ## Built with the sponsors
 
@@ -145,9 +147,10 @@ The Middleman acts on its own inside a disposable Sprite: it **listens** to a sp
 
 ### Tested with fakes
 
-- 133 unit and integration tests pass (`pytest tests/unit tests/integration`: 133 passed in 29.79s).
-- mypy: no issues found in 35 source files.
-- ruff: all checks passed, 70 files formatted.
+- 179 unit and integration tests pass, plus 15 browser tests in real Chrome (194 total) on the review branch (baseline at `1ffdd66`: 133).
+- mypy: no issues found in 37 source files.
+- ruff: all checks passed, 81 files formatted.
+- The review branch additions (solo demo, lifecycle states, privacy receipt, retry-destroy, inference guard) are verified locally and with fakes only; none has been run against live Fly.io.
 - CI: latest run on master (commit `1ffdd66`) completed success.
 - Two-person flow, secrecy (amounts absent from desk DB, logs, receipt, and desk responses), 404 after destroy, phone-width checks — all with fakes/localhost.
 
@@ -183,7 +186,9 @@ A separate live-site attempt (`rent2_log.txt`) recorded `CREATE FAILED` with `ro
 python scripts/local_run.py
 ```
 
-Desk: http://127.0.0.1:8765 · Room: http://127.0.0.1:8766
+Desk: http://127.0.0.1:8765 · Room: http://127.0.0.1:8766 (set `MM_LOCAL_DESK_PORT` / `MM_LOCAL_ROOM_PORT` if those are taken). Solo demo: http://127.0.0.1:8765/demo
+
+Browser tests can use an installed Chrome: `MM_BROWSER_CHANNEL=chrome pytest tests/e2e`.
 
 ### Try a two-person flow
 
@@ -205,10 +210,12 @@ python -m ruff format --check src tests scripts
 - HttpOnly, Secure, SameSite=Lax session cookie; CSRF on POSTs; OAuth state.
 - 128-bit invite, stored hashed, single use; B must differ from A; all user text escaped.
 - Audio capped at 2 MB, never written to disk; request bodies never logged; one seal per role.
-- ROOM_KEY: random per-room signing secret on the room Sprite only — never logged, deleted from desk DB on destroy.
+- ROOM_KEY: random per-room signing secret. It is written to the room Sprite **and held in the desk database** until destruction is confirmed (so the desk operator is trusted; see the privacy receipt). Never logged; deleted from the desk DB on confirmed destroy.
 - No API key in any file, env var on a Sprite, log, or git.
 - Limits travel browser to room only; desk never receives, stores, or logs them.
-- Never show "destroyed" unless GET on the Sprite returns 404.
+- Never show "destroyed" unless the Sprites API `GET /v1/sprites/{name}` returns 404. Otherwise the room shows "Destruction NOT confirmed" with a retry.
+- Amounts are stripped from text before it is sent to Pinecone; same two accounts are capped at 2 decided rooms per topic per day (each verdict leaks one bit).
+- Not claimed: end-to-end encryption, zero-knowledge, cryptographic erasure.
 
 ## Thanks
 

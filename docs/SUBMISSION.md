@@ -1,10 +1,21 @@
 # Submission — The Middleman
 
+> Reviewed and extended on `review/middleman-independent-final`; see `docs/review/ASSESSMENT.md`. The social post and
+> narrative below are written so that every claim is one you can back with evidence you have actually seen; see
+> `docs/review/LIVE-QUALIFICATION.md` for what still needs a live check before you submit.
+
 ## One-sentence description
 "A computer that is born to hear two secrets, answer one question, and be destroyed."
 
 ## Short description (social post, tag @flydotio)
-Built The Middleman for Fly.io Hack-mas 2026: two people seal their private limits into a disposable Fly.io Sprites room, learn only whether they overlap, and the room is destroyed. An agent running on Sprites listens with Deepgram, suggests conditions from Pinecone, applies deterministic rules (no LLM decision), reports the signed answer, and destroys its own temporary room. WorkOS sign-in, Box receipt, Sprites connectors. Demo video: production/launch-film/middleman-launch.mp4 (recorded on the live site). Live site: https://mm-desk-catam.sprites.app. @flydotio #Hackmas
+Two people, one awkward number. The Middleman is a disposable Fly.io Sprite that hears two private limits (rent, a price, a salary, or a yes/no), answers only "do you overlap?", and is then destroyed. The desk that hosts it never stores either number, and the page says "destroyed" only when the Sprites API confirms it. Try the 60-second solo demo, no account: https://mm-desk-catam.sprites.app/demo (demo data, clearly labelled). @flydotio #Hackmas
+
+## Submission narrative (2-3 sentences for the form)
+Whoever names their number first loses leverage, and a shared server that sees both numbers is just another person to trust. The Middleman creates a single-purpose Sprite per negotiation: each browser seals its limit directly into it, deterministic rules produce one signed bit, and the Sprite is destroyed and verified gone, with a privacy receipt that says plainly what was revealed and what is not claimed (it is operator-trust, not cryptography). It runs on Sprites and uses Sprites connectors for the sponsor services; a no-account solo demo lets you watch the whole lifecycle in under a minute.
+
+## What is honest to say (and what is not)
+- Say: "the long-lived desk never stores a limit", "one bit leaves the room", "destroyed only shown on a confirmed 404", "repeat probing between the same two accounts is capped".
+- Do not say: end-to-end encrypted, zero-knowledge, irreversible or cryptographic deletion, or that the operator cannot see limits. None is true of this design and the product refuses to imply it.
 
 ## How it meets the Hack-mas rules
 
@@ -36,9 +47,9 @@ Built The Middleman for Fly.io Hack-mas 2026: two people seal their private limi
 
 ### Tested with fakes
 
-- 133 unit and integration tests pass (pytest, commit `1ffdd66`).
-- mypy: no issues found in 35 source files.
-- ruff: all checks passed, 70 files formatted.
+- 179 unit and integration tests pass, plus 15 browser tests in real Chrome (194 total) on `review/middleman-independent-final`; earlier baseline at `1ffdd66` was 133 unit and integration tests.
+- mypy: no issues found in 37 source files.
+- ruff: all checks passed, 81 files formatted.
 - CI: latest run on master (commit `1ffdd66`) completed success.
 
 ### Not yet verified live
