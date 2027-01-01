@@ -12,8 +12,9 @@ This document describes the current prototype and its limitations. It is not a s
 
 ## Controls present in code
 
-- Session cookies are signed and configured with `HttpOnly` and `SameSite=Lax`; `Secure` is enabled in real mode.
-- Desk POST routes use CSRF validation. Room tickets are signed, have an expiry, and bind room, role, and user.
+- Session cookies are signed with a per-session ID and configured with `HttpOnly` and `SameSite=Lax`; `Secure` is enabled in real mode.
+- Desk POST routes validate session-bound CSRF tokens. Room tickets are signed, have an expiry, and bind room, role, and user.
+- Post-destroy verdict callback replays require a matching stored verdict signature digest before comparing outcomes, preventing unauthenticated outcome probing after `ROOM_KEY` is erased.
 - Invitations use random tokens and are stored as hashes in the database. Invite validation and participant assignment run in a SQLite `BEGIN IMMEDIATE` transaction, with concurrent-join coverage in the integration suite.
 - The room enforces one seal per role and caps hear requests. Its in-process lock protects state-file read/modify/write operations, but it does not coordinate multiple room processes.
 - The desk checks party membership before exposing room status or receipts. Creation capacity and invite joins use SQLite `BEGIN IMMEDIATE` transactions. Joining is idempotent for the assigned participant and rejects a different participant or a user already active in another room.
@@ -23,7 +24,7 @@ This document describes the current prototype and its limitations. It is not a s
 
 ## Known security gaps
 
-- The real WorkOS, Sprites, Deepgram, Pinecone, and Box integrations have not been verified live. Pinecone's real adapter is explicitly unimplemented pending contract verification.
+- The real WorkOS, Sprites, Deepgram, Pinecone, and Box integrations have not been fully verified end-to-end live. Pinecone's real adapter is implemented against the connector gateway contract (`API_VERSION = 2026-10`) and tested with fake HTTP, pending live verification.
 - Login state is held in process memory, so pending logins are lost on restart and are not shared between desk instances.
 - Provider calls, callback retries, and destruction recovery need durable workflow handling. Room verdict callbacks retry in process and retry on room startup when both seals were persisted; a receipt upload is retried when a participant requests the receipt again. Neither retry path is a durable queue.
 - Room creation has an in-process per-user rate cap. There are no general per-IP or provider-usage limits, abuse alerts, or production monitoring.
@@ -36,4 +37,4 @@ Please do not include private limits, access tokens, or other secrets in a repor
 
 ## Secret handling
 
-Keep real values out of source control, logs, screenshots, command arguments, service environment, and API responses. `.env.example` contains variable names with empty values. The desk calls `https://api.sprites.dev` directly and reads its Sprites API bearer token from `/home/sprite/.mm/sprites_token`, which must have mode `600`. This token is an explicit exception to the no-token-on-Sprites rule: it exists only on `mm-desk`, must be restricted to the `mm-` Sprite name prefix, and must expire after 30 days. The deploy helper reads it with hidden `getpass` input and uploads it as a file; tests ensure it does not enter command arguments, service environment, error output, or room bundles. The adapter refuses a token file with broader permissions and sanitizes API error bodies. This does not protect the token from an operator or compromised `mm-desk`; rotate or revoke it if that Sprite is compromised. `ROOM_KEY` is generated per room and is supplied to both desk and room for signing; it is not isolated from the desk operator. Deepgram, Pinecone, and Box continue to use connectors; the Sprites API does not.
+Keep real values out of source control, logs, screenshots, command arguments, service environment, and API responses. `.env.example` contains variable names with empty values. The desk calls `https://api.sprites.dev` directly and reads its Sprites API bearer token from `/home/sprite/.mm/sprites_token`, which must have mode `600`. This token is an explicit exception to the no-token-on-Sprites rule: it exists only on `mm-desk`, expires after 30 days, and should be revoked after the event (prefix-restricted tokens were refused when connectors cover the name, so an org-wide token was used on the prototype desk). The deploy helper reads it with hidden `getpass` input and uploads it as a file; tests ensure it does not enter command arguments, service environment, error output, or room bundles. The adapter refuses a token file with broader permissions and sanitizes API error bodies. This does not protect the token from an operator or compromised `mm-desk`; rotate or revoke it if that Sprite is compromised. `ROOM_KEY` is generated per room and is supplied to both desk and room for signing; it is not isolated from the desk operator. Deepgram, Pinecone, and Box continue to use connectors; the Sprites API does not.

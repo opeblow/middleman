@@ -5,7 +5,14 @@ import sqlite3
 import threading
 from dataclasses import dataclass
 
-ACTIVE_STATUSES = ('creating', 'waiting_a', 'waiting_b', 'deciding', 'destroying')
+ACTIVE_STATUSES = (
+    'creating',
+    'waiting_a',
+    'waiting_b',
+    'deciding',
+    'destroying',
+    'destroy_failed',
+)
 
 
 @dataclass
@@ -25,6 +32,7 @@ class RoomRow:
     created_at: int
     expires_at: int
     destroyed_at: int | None
+    verdict_sig_hash: str | None = None
 
 
 class Repository:
@@ -49,10 +57,14 @@ class Repository:
                     box_file_id TEXT,
                     created_at INTEGER NOT NULL,
                     expires_at INTEGER NOT NULL,
-                    destroyed_at INTEGER
+                    destroyed_at INTEGER,
+                    verdict_sig_hash TEXT
                 )
                 """
             )
+            cols = {str(r['name']) for r in conn.execute('PRAGMA table_info(rooms)').fetchall()}
+            if 'verdict_sig_hash' not in cols:
+                conn.execute('ALTER TABLE rooms ADD COLUMN verdict_sig_hash TEXT')
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.path, timeout=10)
@@ -121,8 +133,9 @@ class Repository:
         conn.execute(
             """
             INSERT INTO rooms (id, sprite_name, sprite_url, mode, a_role, a_user, b_user,
-                invite_hash, room_key, status, outcome, box_file_id, created_at, expires_at, destroyed_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                invite_hash, room_key, status, outcome, box_file_id, created_at, expires_at,
+                destroyed_at, verdict_sig_hash)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 row.id,
@@ -140,6 +153,7 @@ class Repository:
                 row.created_at,
                 row.expires_at,
                 row.destroyed_at,
+                row.verdict_sig_hash,
             ),
         )
 
@@ -165,6 +179,7 @@ class Repository:
             'outcome',
             'box_file_id',
             'destroyed_at',
+            'verdict_sig_hash',
         }
         unknown = set(fields) - allowed
         if unknown:
@@ -199,4 +214,5 @@ class Repository:
             created_at=int(raw['created_at']),
             expires_at=int(raw['expires_at']),
             destroyed_at=raw['destroyed_at'],
+            verdict_sig_hash=raw['verdict_sig_hash'],
         )

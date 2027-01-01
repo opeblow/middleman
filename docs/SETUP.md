@@ -82,7 +82,7 @@ Verify: after step 3, the real mm-desk `/auth/login` flow; locally via the spike
 
 | Config | Where to find it |
 |---|---|
-| `BOX_RECEIPTS_FOLDER_ID` | Box: open the receipts folder, the ID is in the URL |
+| `BOX_RECEIPTS_FOLDER_ID` | Box: open the receipts folder, the ID is in the URL (defaults to `0` for root folder if unset) |
 
 ## 2. Sprites account — **[OPE] — create LAST**
 

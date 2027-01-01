@@ -18,6 +18,7 @@ class Config:
     pinecone_gateway: str = ''
     pinecone_text_field: str = 'text'
     box_gateway: str = ''
+    box_folder_id: str = '0'
     workos_client_id: str = ''
     workos_authkit_url: str = ''
     secure_cookies: bool = False
@@ -58,6 +59,7 @@ class Config:
             pinecone_gateway=os.environ.get('PINECONE_GATEWAY', ''),
             pinecone_text_field=os.environ.get('PINECONE_TEXT_FIELD', 'text').strip() or 'text',
             box_gateway=os.environ.get('BOX_GATEWAY', ''),
+            box_folder_id=os.environ.get('BOX_RECEIPTS_FOLDER_ID', '0').strip() or '0',
             workos_client_id=os.environ.get('WORKOS_CLIENT_ID', ''),
             workos_authkit_url=os.environ.get('WORKOS_AUTHKIT_URL', ''),
             secure_cookies=mode == 'real',

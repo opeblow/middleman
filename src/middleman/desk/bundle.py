@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from functools import lru_cache
 from pathlib import Path
 
 _SRC = Path(__file__).resolve().parents[1]
@@ -29,6 +30,11 @@ ROOM_FILES = (
 )
 
 
+@lru_cache(maxsize=1)
+def _load_room_files() -> tuple[tuple[str, bytes], ...]:
+    return tuple((p, (_SRC.parent / p).read_bytes()) for p in ROOM_FILES)
+
+
 def room_files() -> dict[str, bytes]:
     """Only files a room Sprite needs: never desk code or Box/Sprites/WorkOS adapters."""
-    return {p: (_SRC.parent / p).read_bytes() for p in ROOM_FILES}
+    return dict(_load_room_files())

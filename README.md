@@ -101,7 +101,11 @@ https://mm-desk-catam.sprites.app
 
 ### Room state and deletion
 
-Room state lives only in the room Sprite's SQLite store. After the verdict is reported, the room is destroyed and its Sprite returns 404. The desk never holds the limits.
+Room state lives only in the room Sprite's temporary `state.json` file (written atomically). After the verdict is reported, the room is destroyed asynchronously and its Sprite returns 404. The desk never holds the limits.
+
+### Verification and audit report
+
+The Desk exposes a public verification page at `/tests` (and JSON at `/api/tests`) documenting automated suite results (`pytest`, `mypy`, `ruff`), honest live sponsor status, and the audit remediation register. Regenerate the bundled report with `python scripts/generate_test_report.py`.
 
 ## Built with the sponsors
 
@@ -205,7 +209,7 @@ python -m ruff format --check src tests scripts
 - HttpOnly, Secure, SameSite=Lax session cookie; CSRF on POSTs; OAuth state.
 - 128-bit invite, stored hashed, single use; B must differ from A; all user text escaped.
 - Audio capped at 2 MB, never written to disk; request bodies never logged; one seal per role.
-- ROOM_KEY: random per-room signing secret on the room Sprite only — never logged, deleted from desk DB on destroy.
+- `ROOM_KEY`: random per-room signing secret shared between desk and room while active — never logged, erased from the desk SQLite DB upon confirmed destruction (retained only as a one-way verdict signature digest for authenticated replay idempotency).
 - No API key in any file, env var on a Sprite, log, or git.
 - Limits travel browser to room only; desk never receives, stores, or logs them.
 - Never show "destroyed" unless GET on the Sprite returns 404.

@@ -44,8 +44,12 @@ def main() -> None:
         threading.Thread(
             target=seed_conditions, args=(context.adapters.pinecone,), daemon=True
         ).start()
+    context.service.start_sweeper()
     server = make_server(context, '0.0.0.0', int(os.environ.get('PORT', '8765')))
-    server.serve_forever()
+    try:
+        server.serve_forever()
+    finally:
+        context.service.stop_sweeper()
 
 
 if __name__ == '__main__':

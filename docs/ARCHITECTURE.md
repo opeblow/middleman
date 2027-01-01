@@ -128,7 +128,7 @@ creating → waiting_a → waiting_b → deciding → destroying → done
 destroying → destroy_failed (retry on every desk sweep; never show "destroyed")
 ```
 
-Sweep runs on each desk request and from an hourly desk automation.
+Sweep runs on a dedicated background thread inside `mm-desk` with per-room locking (and never blocks incoming HTTP requests).
 
 ## Data model
 
@@ -136,10 +136,11 @@ Desk SQLite (`desk/repository.py`):
 
 ```
 rooms(id TEXT PK, sprite_name TEXT, sprite_url TEXT, mode TEXT,
-      a_user TEXT, b_user TEXT, invite_hash TEXT, room_key TEXT,
+      a_role TEXT, a_user TEXT, b_user TEXT, invite_hash TEXT, room_key TEXT,
       status TEXT, outcome TEXT, box_file_id TEXT,
-      created_at INT, expires_at INT, destroyed_at INT)
+      created_at INT, expires_at INT, destroyed_at INT, verdict_sig_hash TEXT)
 invite_hash = SHA-256(random 128-bit), stored hashed, single use
+verdict_sig_hash = SHA-256(X-Signature), authenticates post-destroy replays
 ```
 
 Room `state.json` (dies with the Sprite), written atomically:

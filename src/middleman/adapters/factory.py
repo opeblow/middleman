@@ -35,7 +35,7 @@ def build_adapters(config: Config) -> AdapterBundle:
             sprites=RealSpritesAdapter(),
             deepgram=RealDeepgramAdapter(config.deepgram_gateway),
             pinecone=RealPineconeAdapter(config.pinecone_gateway, config.pinecone_text_field),
-            box=RealBoxAdapter(config.box_gateway),
+            box=RealBoxAdapter(config.box_gateway, config.box_folder_id),
             workos=RealWorkOSAdapter(config.workos_client_id, config.workos_authkit_url),
         )
     fake_sprites = FakeSpritesAdapter(config.room_base_url)

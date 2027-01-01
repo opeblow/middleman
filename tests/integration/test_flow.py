@@ -9,6 +9,7 @@ import urllib.request
 import pytest
 
 from middleman.security.csrf import csrf_token
+from middleman.security.sessions import read_cookie, verify_session_claims
 
 from .conftest import LocalApp
 
@@ -56,8 +57,12 @@ def sign_in(app: LocalApp, user: str) -> dict[str, str]:
     assert status == 302
     set_cookie = str(hdrs['Set-Cookie'])
     assert 'HttpOnly' in set_cookie and 'SameSite=Lax' in set_cookie
-    csrf = csrf_token(user, SECRET)
-    return {'Cookie': set_cookie.split(';', maxsplit=1)[0], 'X-CSRF-Token': csrf}
+    cookie_pair = set_cookie.split(';', maxsplit=1)[0]
+    raw_token = read_cookie(cookie_pair) or ''
+    claimed_user, sid = verify_session_claims(raw_token, SECRET)
+    assert claimed_user == user and sid
+    csrf = csrf_token(user, SECRET, sid)
+    return {'Cookie': cookie_pair, 'X-CSRF-Token': csrf}
 
 
 @pytest.mark.integration
