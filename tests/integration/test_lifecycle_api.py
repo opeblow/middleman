@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import threading
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -42,6 +43,26 @@ def _status(app: LocalApp, room_id: str, headers: dict[str, str]) -> dict:
     status, _, body = call(app, 'GET', f'{app.desk_url}/api/rooms/{room_id}', headers=headers)
     assert status == 200, body
     return json.loads(body)
+
+
+def _settle(
+    app: LocalApp,
+    room_id: str,
+    headers: dict[str, str],
+    until: Callable[[dict], bool],
+    timeout: float = 15.0,
+) -> dict:
+    """The verdict is acknowledged at once and the room is finalised in the background,
+    so wait (bounded) for the state a test wants to assert on."""
+    deadline = time.monotonic() + timeout
+    while True:
+        status = _status(app, room_id, headers)
+        if until(status) or time.monotonic() > deadline:
+            return status
+        time.sleep(0.05)
+
+
+_FINAL = ('destroyed', 'destroy_failed')
 
 
 def _service(app: LocalApp) -> desk_services.DeskService:
@@ -113,7 +134,7 @@ def test_destroy_failure_is_reported_honestly_and_retry_recovers(
 
     body, sig = _signed(app, rid, {'room': rid, 'outcome': 'overlap'})
     assert _post_raw(app, '/api/verdict', body, sig) == 200
-    s = _status(app, rid, alice)
+    s = _settle(app, rid, alice, lambda d: d.get('phase') in _FINAL)
     assert s['outcome'] == 'overlap'
     assert s['phase'] == 'destroy_failed'
     assert 'destroyed' not in s  # never claimed
@@ -169,7 +190,7 @@ def test_late_verdict_callback_is_not_an_outcome_oracle(local_app: LocalApp) -> 
     _join(app, created, bob)
     body, sig = _signed(app, rid, {'room': rid, 'outcome': 'overlap'})
     assert _post_raw(app, '/api/verdict', body, sig) == 200
-    assert _status(app, rid, alice)['phase'] == 'destroyed'
+    assert _settle(app, rid, alice, lambda d: d.get('phase') in _FINAL)['phase'] == 'destroyed'
     # An outsider who knows only the room id tries both outcomes with junk signatures.
     answers = set()
     for outcome in ('overlap', 'no_overlap'):
@@ -192,6 +213,7 @@ def test_privacy_receipt_contents_and_no_secrets(local_app: LocalApp) -> None:
     _join(app, created, bob)
     body, sig = _signed(app, rid, {'room': rid, 'outcome': 'no_overlap'})
     _post_raw(app, '/api/verdict', body, sig)
+    _settle(app, rid, alice, lambda d: d.get('phase') in _FINAL)
     status, _, text = call(app, 'GET', f'{app.desk_url}/api/rooms/{rid}/privacy', headers=bob)
     assert status == 200
     data = json.loads(text)

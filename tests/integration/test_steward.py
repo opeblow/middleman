@@ -12,12 +12,13 @@ from middleman.desk.steward import Steward
 from .conftest import LocalApp
 from .test_flow import sign_in
 from .test_lifecycle_api import (
+    _FINAL,
     _create,
     _join,
     _post_raw,
     _service,
+    _settle,
     _signed,
-    _status,
 )
 from .test_restart import _fresh_process
 
@@ -31,7 +32,7 @@ def test_journal_tells_the_whole_story_and_holds_no_secret(local_app: LocalApp) 
     assert _post_raw(local_app, '/api/progress', body, sig) == 200
     body, sig = _signed(local_app, rid, {'room': rid, 'outcome': 'overlap'})
     assert _post_raw(local_app, '/api/verdict', body, sig) == 200
-    status = _status(local_app, rid, alice)
+    status = _settle(local_app, rid, alice, lambda d: d.get('phase') in _FINAL)
     texts = [e['text'] for e in status['journal']]
     assert texts[0].startswith('Room built')
     assert any('Second person joined' in t for t in texts)
