@@ -85,6 +85,11 @@ curl -s -o /dev/null -w "%{http_code}\n" <room sprite url>/health          # exp
 and `live_check.py --sprite mm-room-<id> --token-file ~/.mm/sprites_token` (run on `mm-desk`) should print `PASS Sprites API 404`. If the panel is empty the
 thread is not running (check `journalctl`/service log for `steward tick failed`). Until this is seen, do not say in public that the agent "cleans up on its own".
 
+**Known risk found in MIDDLEMAN-004 preflight:** Fly's FAQ says a Sprite "wakes on the next command or HTTP request", so an idle `mm-desk` sleeps, and a sleeping
+process runs no timer. The Steward therefore acts *while the desk is awake* (it ticks 15 s after each wake and on every request); it cannot wake the desk itself, and we must
+not enable always-on (spending rule). So step 3b may show the expiry cleanup only after the next visit. If so, describe it as "acts on a timer while awake, and catches up on wake",
+not as "always running". Whether the desk actually sleeps in 15 minutes is **unverified**; step 3b measures it.
+
 **4. One connector, observed.** Box: the receipt uploads by itself after the verdict, so press **Download receipt** and find the same
 file in your Box folder. Or Deepgram: **Hold to speak** once and read the transcript. One is enough. Pinecone is now **opt-in**
 (the "Also ask Pinecone" tick box); suggestions are otherwise matched inside the room, so do not expect Pinecone traffic by default.
