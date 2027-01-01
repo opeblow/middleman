@@ -112,11 +112,13 @@ class FakePineconeAdapter:
 
     def __init__(self) -> None:
         self.fail = False
+        self.calls: list[str] = []
 
     def seed(self) -> None:
         return None
 
     def suggest(self, mode: Mode, text: str) -> list[tuple[str, float]]:
+        self.calls.append(text)
         if self.fail:
             raise AdapterError('pinecone down')
         lower = text.lower()

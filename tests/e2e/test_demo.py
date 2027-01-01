@@ -25,6 +25,24 @@ def test_browser_rules_match_python_vectors(local_app: LocalApp) -> None:
         browser.close()
 
 
+def _watch(page, local_app, errors, foreign):  # type: ignore[no-untyped-def]
+    page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+    page.on('pageerror', lambda x: errors.append(str(x)))
+    page.on(
+        'request',
+        lambda r: foreign.append(r.url) if not r.url.startswith(local_app.desk_url) else None,
+    )
+
+
+def _hold(page) -> None:  # type: ignore[no-untyped-def]
+    box = page.locator('#seal-btn').bounding_box()
+    assert box is not None
+    page.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+    page.mouse.down()
+    page.wait_for_timeout(1200)  # longer than the 900 ms hold
+    page.mouse.up()
+
+
 def test_solo_demo_journey_desktop_and_mobile(local_app: LocalApp, tmp_path: Path) -> None:
     with sync_playwright() as pw:
         browser = launch_browser(pw)
@@ -33,52 +51,52 @@ def test_solo_demo_journey_desktop_and_mobile(local_app: LocalApp, tmp_path: Pat
             page = ctx.new_page()
             errors: list[str] = []
             foreign: list[str] = []
-            page.on('console', lambda m, e=errors: e.append(m.text) if m.type == 'error' else None)
-            page.on('pageerror', lambda x, e=errors: e.append(str(x)))
-            page.on(
-                'request',
-                lambda r, f=foreign: (
-                    f.append(r.url) if not r.url.startswith(local_app.desk_url) else None
-                ),
-            )
+            _watch(page, local_app, errors, foreign)
             page.goto(local_app.desk_url + '/demo')
-            expect(page.get_by_text('DEMO DATA').first).to_be_visible()
-            # first action is on screen without scrolling, even on a phone
-            btn = page.get_by_role('button', name='Seal it')
+            expect(page.get_by_text('SIMULATION').first).to_be_visible()
+            # the first action is on screen without scrolling, even on a phone
             assert page.evaluate(
-                "document.getElementById('seal-btn').getBoundingClientRect().top < innerHeight"
+                "document.getElementById('seal-btn').getBoundingClientRect().bottom <= innerHeight"
             )
-            # negative path: empty and nonsense input are explained, nothing is sealed
-            btn.click()
-            expect(page.locator('#amount-error')).to_contain_text('whole amount')
+            # a short press must NOT seal (the commitment needs a deliberate hold)
+            page.fill('#amount', '$82,000')
+            page.locator('#seal-btn').click(delay=100)
+            assert page.locator('#scene-room').is_hidden()
+            # invalid input is explained and nothing is sealed
             page.fill('#amount', 'lots')
-            btn.click()
-            expect(page.locator('#amount-error')).to_contain_text('whole amount')
-            assert page.locator('#room-card').is_hidden()
-            # happy path; $1,000 can never clear any demo landlord, so the verdict is certain
-            page.fill('#amount', '$1,000')
-            btn.click()
-            expect(page.locator('#verdict-card')).to_be_visible(timeout=10_000)
+            page.keyboard.press('Enter')
+            expect(page.locator('#amount-error')).to_contain_text('whole yearly amount')
+            assert page.locator('#scene-room').is_hidden()
+            # "just tell Jordan" shows the cost of saying it, and seals nothing
+            page.fill('#amount', '$82,000')
+            page.get_by_role('button', name='Just tell Jordan').click()
+            expect(page.locator('#scene-told')).to_be_visible()
+            page.get_by_role('button', name='Put it in a room instead').click()
+            # the room path: 499,000 is above every synthetic budget, so the verdict is certain
+            page.fill('#amount', '499,000')
+            _hold(page)
+            expect(page.locator('#scene-room')).to_be_visible()
+            expect(page.locator('#machine[data-sim="true"]')).to_be_visible()
+            expect(page.locator('#scene-verdict')).to_be_visible(timeout=20_000)
             expect(page.locator('#verdict-title')).to_have_text('No overlap.')
-            labels = page.locator('#lifecycle .lc-label').all_inner_texts()
+            labels = page.locator('#lifecycle .lc-label').all_text_contents()
             assert labels[-1] == 'Destruction simulated, not confirmed'
-            assert all(
-                'destroyed' not in t.lower() or 'not' in t.lower() or 'simulated' in t.lower()
-                for t in labels
-            )
+            assert page.locator('#machine .mc-tomb-1').text_content() == 'Simulated'
+            assert page.locator('#machine .mc-stamp').is_visible()
             assert page.locator('#amount').input_value() == ''  # number not retained
             assert page.evaluate('document.documentElement.scrollWidth === innerWidth')
             page.screenshot(path=str(tmp_path / f'demo-{width}.png'), full_page=True)
-            # second room allowed, third is blocked by the inference guard
+            # second room allowed, third is blocked by the illustrative guard
             page.get_by_role('button', name='Try another number').click()
-            page.fill('#amount', '1,000')
-            page.get_by_role('button', name='Seal it').click()
-            expect(page.locator('#verdict-card')).to_be_visible(timeout=10_000)
+            page.fill('#amount', '499,000')
+            _hold(page)
+            expect(page.locator('#scene-verdict')).to_be_visible(timeout=20_000)
             page.get_by_role('button', name='Try another number').click()
-            expect(page.locator('#guard-card')).to_be_visible()
-            expect(page.locator('#guard-card')).to_contain_text('2 times per 24 hours')
+            expect(page.locator('#scene-guard')).to_be_visible()
+            expect(page.locator('#scene-guard')).to_contain_text('2 times per 24 hours')
+            expect(page.locator('#scene-guard')).to_contain_text('not a security control')
             page.get_by_role('button', name='Reset demo').last.click()
-            expect(page.get_by_role('button', name='Seal it')).to_be_visible()
+            expect(page.locator('#seal-btn')).to_be_visible()
             assert not errors, errors
             assert not foreign, foreign
             ctx.close()
@@ -90,10 +108,27 @@ def test_demo_respects_reduced_motion_and_keyboard(local_app: LocalApp) -> None:
         browser = launch_browser(pw)
         page = browser.new_page(reduced_motion='reduce')
         page.goto(local_app.desk_url + '/demo')
-        page.fill('#amount', '5000')
-        page.keyboard.press('Enter')  # submit from the keyboard
-        expect(page.locator('#verdict-card')).to_be_visible(timeout=3000)  # no staged delays
+        page.fill('#amount', '499000')
+        page.keyboard.press('Enter')  # one keypress seals: no hold needed
+        expect(page.locator('#scene-verdict')).to_be_visible(timeout=3000)  # no staged delays
         expect(page.locator('#verdict-title')).to_be_focused()  # focus moves to the result
+        browser.close()
+
+
+def test_demo_verdict_matches_rules_and_reveals_only_demo_data(local_app: LocalApp) -> None:
+    with sync_playwright() as pw:
+        browser = launch_browser(pw)
+        page = browser.new_page(reduced_motion='reduce')
+        page.goto(local_app.desk_url + '/demo')
+        page.fill('#amount', '20000')  # below every synthetic budget, no conditions
+        page.keyboard.press('Enter')
+        expect(page.locator('#scene-verdict')).to_be_visible(timeout=3000)
+        # 20,000 is under all three synthetic budgets; only the remote-refusing employer
+        # needs a condition, and Maya did not ask for remote, so the rules say overlap.
+        expect(page.locator('#verdict-title')).to_have_text('You overlap.')
+        expect(page.locator('#led-demo')).to_contain_text(
+            'Shown here only because Jordan is synthetic'
+        )
         browser.close()
 
 
@@ -105,6 +140,8 @@ def test_landing_offers_the_solo_demo_without_moving_the_hero(local_app: LocalAp
         box = page.locator('.landing-hero .hero-cta').bounding_box()
         assert box is not None
         assert (round(box['x']), round(box['y'])) == (72, 594)  # reference position kept
-        page.get_by_role('link', name='Try it solo · 60 seconds, no account').click()
-        expect(page.get_by_role('heading', name='Try it alone. Sixty seconds.')).to_be_visible()
+        page.get_by_role('link', name='What are you expecting? Try it · 60 s, no account').click()
+        expect(
+            page.get_by_role('heading', name='Say a number first, and it becomes your salary.')
+        ).to_be_visible()
         browser.close()

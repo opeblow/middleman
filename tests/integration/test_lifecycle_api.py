@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import threading
 import time
-from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -62,12 +61,6 @@ def _post_raw(app: LocalApp, path: str, body: bytes, signature: str) -> int:
         app, 'POST', f'{app.desk_url}{path}', body, {**JSON, 'X-Signature': signature}
     )
     return status
-
-
-@pytest.fixture
-def quick_destroy(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    monkeypatch.setattr(desk_services, 'DESTROY_CONFIRM_TIMEOUT_SECONDS', 0)
-    yield
 
 
 @pytest.mark.integration

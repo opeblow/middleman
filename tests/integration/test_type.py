@@ -76,12 +76,12 @@ def test_typed_pinecone_failure_logs_short_redacted_warning(
             app,
             'POST',
             f'{created["sprite_url"]}api/type',
-            json.dumps({'ticket': ticket, 'text': secret_text}).encode(),
+            json.dumps({'ticket': ticket, 'text': secret_text, 'semantic': True}).encode(),
             {'Content-Type': 'application/json'},
         )
     assert status == 200
     warnings = [r.message for r in caplog.records if r.levelname == 'WARNING']
-    assert warnings == ['Pinecone suggestions unavailable; using full condition list']
+    assert warnings == ['Pinecone suggestions unavailable; using local matches only']
     assert all(secret_text not in w and 'pinecone down' not in w for w in warnings)
 
 
@@ -211,3 +211,29 @@ def test_room_env_receives_pinecone_text_field(local_app: LocalApp) -> None:
         'PINECONE_TEXT_FIELD': 'text',
         'PYTHONUNBUFFERED': '1',
     }
+
+
+def test_default_typing_never_calls_pinecone(local_app: LocalApp) -> None:
+    app = local_app
+    alice = sign_in(app, 'alice')
+    status, _, body = call(
+        app,
+        'POST',
+        f'{app.desk_url}/api/rooms',
+        json.dumps({'mode': 'rent', 'role': 'tenant'}).encode(),
+        {**alice, 'Content-Type': 'application/json'},
+    )
+    assert status == 201, body
+    created = json.loads(body)
+    ticket = _ticket(app, alice, created['id'])
+    text = '1,900 a month, landlord Mr Okafor of 4 Adeola Road, no pets'
+    status, _, resp = call(
+        app,
+        'POST',
+        f'{created["sprite_url"]}api/type',
+        json.dumps({'ticket': ticket, 'text': text}).encode(),
+        {'Content-Type': 'application/json'},
+    )
+    assert status == 200, resp
+    assert 'pets' in json.loads(resp)['conditions']
+    assert app.bundle.pinecone.calls == []  # nothing left the room

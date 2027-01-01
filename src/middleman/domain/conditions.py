@@ -151,3 +151,20 @@ def suggest_conditions(
         if condition_id in valid and score >= threshold and condition_id not in out:
             out.append(condition_id)
     return out
+
+
+def match_conditions(mode: Mode, text: str) -> list[str]:
+    """Match words against the fixed public phrase list. Runs in the room; no third party.
+
+    This is the default for condition suggestions, so ordinary use sends nothing
+    off the Sprite. It matches whole words/phrases, case-insensitively.
+    """
+    lowered = f' {" ".join(text.lower().split())} '
+    out: list[str] = []
+    for cond in MODES[mode].conditions:
+        for phrase in cond.phrases:
+            needle = phrase.strip().lower()
+            if needle and f' {needle} ' in lowered.replace(',', ' ').replace('.', ' '):
+                out.append(cond.id)
+                break
+    return out

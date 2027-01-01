@@ -4,98 +4,111 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#F6F7F9">
-  <title>Solo demo · The Middleman</title>
+  <title>The offer call · solo demo · The Middleman</title>
   <link rel="icon" type="image/svg+xml" href="/static/assets/favicon.svg">
   <link rel="stylesheet" href="/static/css/tokens.css">
   <link rel="stylesheet" href="/static/css/flows.css">
   <link rel="stylesheet" href="/static/css/lifecycle.css">
+  <link rel="stylesheet" href="/static/css/machine.css">
   <link rel="stylesheet" href="/static/css/demo.css">
 </head>
 <body>
   <div class="flow-shell demo-shell" data-pair-limit="__PAIR_LIMIT__">
     <header class="flow-header">
       <a class="wordmark" href="/" aria-label="The Middleman home">MIDDLE<span>MAN</span></a>
-      <span class="demo-badge" role="note"><i aria-hidden="true"></i> DEMO DATA<span class="badge-long"> · NOTHING HERE IS REAL</span></span>
+      <span class="demo-badge" role="note"><i aria-hidden="true"></i> SIMULATION<span class="badge-long"> · DEMO DATA · NOTHING HERE IS REAL</span></span>
     </header>
 
-    <main class="demo-layout">
-      <section class="demo-intro" aria-labelledby="demo-title">
-        <p class="eyebrow">SOLO DEMO · NO ACCOUNT · NO SECOND PERSON</p>
-        <h1 id="demo-title">Try it alone.<br><em>Sixty seconds.</em></h1>
-        <p class="story-copy">You are <strong>Maya</strong>, looking for a flat. A landlord has already sealed their lowest rent into a temporary room. Seal the most you would pay — and learn only whether you overlap.</p>
-      </section>
+    <main class="stage-layout" id="main">
+      <section class="scene-panel" aria-live="polite">
 
-      <section class="demo-panel" aria-label="Demo">
-        <ol class="demo-steps" aria-label="Progress">
-          <li data-step="1" aria-current="step">Seal</li><li data-step="2">Room</li><li data-step="3">Verdict</li>
-        </ol>
-
-        <form id="seal-form" class="demo-card" novalidate>
-          <p class="eyebrow">STEP 1 · YOUR SIDE (MAYA, TENANT)</p>
-          <label class="field-label" for="amount">The most Maya would pay per month</label>
-          <div class="money"><span aria-hidden="true">$</span><input id="amount" name="amount" inputmode="numeric" autocomplete="off" placeholder="e.g. 1,900" aria-describedby="amount-help amount-error"></div>
-          <p id="amount-help" class="help">Synthetic money. Try a number near $1,800 to see a close call.</p>
-          <p id="amount-error" class="form-message" role="alert"></p>
-          <fieldset class="conds">
-            <legend class="field-label">Non-negotiables (optional)</legend>
-            <label class="cond"><input type="checkbox" name="cond" value="pets"> <span>I need <strong>pets allowed</strong></span></label>
-            <label class="cond"><input type="checkbox" name="cond" value="parking"> <span>I need <strong>parking</strong></span></label>
-          </fieldset>
-          <button id="seal-btn" class="primary-button" type="submit">Seal it <span aria-hidden="true">→</span></button>
-          <p class="attempts" id="attempts" aria-live="polite"></p>
-        </form>
-
-        <div id="room-card" class="demo-card" hidden>
-          <p class="eyebrow">STEP 2 · THE DISPOSABLE COMPUTER <span class="sim-tag">SIMULATED</span></p>
-          <p class="room-name" id="room-name" aria-hidden="true"></p>
-          <ol id="lifecycle" class="lc" aria-live="polite" aria-label="Room lifecycle"></ol>
+        <div id="scene-ask" class="scene">
+          <p class="eyebrow">THE FINAL INTERVIEW · SIMULATED</p>
+          <div class="bubble" aria-label="Jordan, a recruiter at Northwind Labs, asks">
+            <p class="bubble-who">Jordan · recruiter, Northwind Labs <span>(synthetic)</span></p>
+            <p class="bubble-say">“Before I send the offer… <strong>what are you expecting?</strong>”</p>
+          </div>
+          <h1 id="demo-title" class="scene-title">Say a number first, and <em>it becomes your salary.</em></h1>
+          <form id="seal-form" novalidate>
+            <label class="field-label" for="amount">You are Maya. Your real minimum, per year</label>
+            <div class="money"><span aria-hidden="true">$</span><input id="amount" name="amount" inputmode="numeric" autocomplete="off" placeholder="e.g. 82,000" aria-describedby="amount-help amount-error"><em>USD per year</em></div>
+            <p id="amount-help" class="help">Synthetic money. Your real limit would be typed in the room, never on this page.</p>
+            <p id="amount-error" class="form-message" role="alert"></p>
+            <label class="cond"><input type="checkbox" id="need-remote"> <span>I also need to work <strong>fully remote</strong></span></label>
+            <div class="choices">
+              <button id="seal-btn" class="hold-button" type="button" aria-describedby="hold-hint">
+                <span class="hold-ring" aria-hidden="true"></span>
+                <span class="hold-label">Hold to seal it in a room</span>
+              </button>
+              <button id="tell-btn" class="quiet-button" type="button">Just tell Jordan</button>
+            </div>
+            <p id="hold-hint" class="help">Press and hold the button. With a keyboard, just press Enter.</p>
+            <p class="attempts" id="attempts" aria-live="polite"></p>
+          </form>
         </div>
 
-        <div id="verdict-card" class="demo-card verdict" hidden>
-          <p class="eyebrow">STEP 3 · THE ONLY THING ANYONE LEARNS</p>
-          <h2 id="verdict-title" tabindex="-1"></h2>
+        <div id="scene-told" class="scene" hidden>
+          <p class="eyebrow">WHAT IF YOU JUST SAY IT</p>
+          <h2 class="scene-title" id="told-title" tabindex="-1"></h2>
+          <p class="story-copy" id="told-body"></p>
+          <p class="help">A simulation of one plausible outcome, not a statistic: once your floor is said aloud, nobody across the table has a reason to offer more, and it cannot be unsaid.</p>
+          <div class="verdict-actions"><button id="told-back" class="primary-button" type="button">Put it in a room instead <span aria-hidden="true">→</span></button></div>
+        </div>
+
+        <div id="scene-room" class="scene" hidden>
+          <p class="eyebrow">A COMPUTER, BORN FOR THIS ONE QUESTION <span class="sim-tag">SIMULATED</span></p>
+          <h2 class="scene-title" id="room-title">Sealed.<br><em>Nobody is watching the number.</em></h2>
+          <p class="story-copy" id="room-line">Your limit went to the room. Northwind’s budget is going in too.</p>
+        </div>
+
+        <div id="scene-verdict" class="scene verdict" hidden>
+          <p class="eyebrow">THE ONLY THING ANYONE LEARNS</p>
+          <h2 id="verdict-title" class="scene-title" tabindex="-1"></h2>
           <p id="verdict-sub" class="story-copy"></p>
-          <details class="disclosure" open>
-            <summary>Demo transparency — what the room held</summary>
-            <p id="reveal"></p>
-            <p class="help">In a real room nobody ever sees this, and the desk never receives it. It is shown here only because the landlord is synthetic.</p>
+          <div class="ledger" aria-label="What was revealed and what stayed private">
+            <div class="ledger-col revealed"><h3>Revealed to both of you</h3><p id="led-revealed"></p></div>
+            <div class="ledger-col private"><h3>Stayed private</h3><p id="led-private"></p></div>
+          </div>
+          <p class="help" id="led-demo"></p>
+          <details class="disclosure">
+            <summary>The room’s life, step by step (simulated)</summary>
+            <ol id="lifecycle" class="lc" aria-label="Simulated room lifecycle"></ol>
           </details>
           <details class="disclosure">
-            <summary>Privacy receipt (what is and is not claimed)</summary>
+            <summary>Privacy receipt: what is and is not claimed</summary>
             <ul class="receipt">
               <li><strong>Revealed:</strong> one verdict, shown to both sides.</li>
               <li><strong>Never sent to the desk:</strong> either limit, conditions, typed text, audio.</li>
-              <li><strong>Not claimed:</strong> end-to-end encryption, zero-knowledge, or cryptographic erasure. While a real room runs, limits sit unencrypted on its disk until the Sprite is destroyed — and “destroyed” only appears after the Sprites API answers 404.</li>
-              <li><strong>Still leaks one bit per answer:</strong> that is why the same two accounts may settle a topic twice a day, and why the button below stops working.</li>
+              <li><strong>Not claimed:</strong> end-to-end encryption, zero-knowledge, or cryptographic erasure. While a real room runs, limits sit unencrypted on its disk. “Gone” appears only after the Sprites API answers 404, which shows the room no longer exists, not that storage was wiped.</li>
+              <li><strong>Still leaks one bit per answer.</strong> Real rooms cap how often the same two accounts can compare the same topic. A second account defeats that cap.</li>
             </ul>
           </details>
           <div class="verdict-actions">
-            <button id="again" class="primary-button" type="button">Try another number <span aria-hidden="true">↺</span></button>
-            <a class="quiet-button" href="/create">Start a real room</a>
+            <a class="primary-button" href="/create">Start a real salary room <span aria-hidden="true">→</span></a>
+            <button id="again" class="quiet-button" type="button">Try another number</button>
             <button id="reset" class="quiet-button" type="button">Reset demo</button>
           </div>
         </div>
 
-        <div id="guard-card" class="demo-card guard" hidden role="alert">
+        <div id="scene-guard" class="scene guard" hidden role="alert">
           <p class="eyebrow">THE GUARD</p>
-          <h2>That’s your limit for today.</h2>
-          <p class="story-copy">Every answer leaks one bit. Ask “is it above $1,800?”, then “above $2,000?” — a few rooms and you have binary-searched the other side’s number. So the same two accounts can settle a topic only <strong>__PAIR_LIMIT__ times per 24 hours</strong>. The real desk enforces this; the demo mirrors it.</p>
-          <p class="help">It is a bound, not a seal: a second account defeats it, and the page says so in its privacy notes.</p>
-          <div class="verdict-actions"><button id="reset2" class="quiet-button" type="button">Reset demo</button><a class="primary-button" href="/create">Start a real room <span aria-hidden="true">→</span></a></div>
+          <h2 class="scene-title">That is your limit for today.</h2>
+          <p class="story-copy">Every answer leaks one bit. Ask “is it above 82,000?”, then “above 90,000?”: a few rooms and you have binary-searched the other side’s number. So the same two accounts can settle a topic only <strong>__PAIR_LIMIT__ times per 24 hours</strong>.</p>
+          <p class="help"><strong>This counter is not a security control.</strong> It lives in your browser tab and resets when you clear it. It only shows the rule. Real rooms enforce it on the server, and a second account still defeats it.</p>
+          <div class="verdict-actions"><a class="primary-button" href="/create">Start a real salary room <span aria-hidden="true">→</span></a><button id="reset2" class="quiet-button" type="button">Reset demo</button></div>
         </div>
       </section>
-      <aside class="demo-honest">
-        <div class="honesty" aria-label="What this demo is">
-          <p><strong>What is real:</strong> the overlap rules are the same ones the room runs (shared test vectors keep them identical).</p>
-          <p><strong>What is simulated:</strong> the room, the landlord and the destruction. This page makes no server calls, so there is nothing to destroy and it never shows a real 404.</p>
-        </div>
-        <p class="demo-cta-real"><a href="/create">Want the real thing with two accounts? Start a secret →</a></p>
+
+      <aside class="stage" aria-label="The disposable room (simulated)">
+        <div id="machine"></div>
+        <p class="honest-note"><strong>Real:</strong> the overlap rules (shared test vectors with the room). <strong>Simulated:</strong> the room, Jordan, Northwind’s budget and the destruction. This page makes no server calls.</p>
       </aside>
     </main>
-    <footer class="flow-footer"><span>Synthetic data only · this page never contacts the server with your number.</span><a href="/">Back to the landing page</a></footer>
+    <footer class="flow-footer"><span>Synthetic data only · this page never sends your number anywhere.</span><a href="/">Back to the landing page</a></footer>
   </div>
   <script src="/static/js/rules.js"></script>
   <script src="/static/js/lifecycle.js"></script>
+  <script src="/static/js/machine.js"></script>
   <script src="/static/js/demo.js"></script>
 </body>
 </html>

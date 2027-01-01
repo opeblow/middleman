@@ -9,15 +9,16 @@
   <link rel="stylesheet" href="/static/css/tokens.css">
   <link rel="stylesheet" href="/static/css/flows.css">
   <link rel="stylesheet" href="/static/css/lifecycle.css">
+  <link rel="stylesheet" href="/static/css/machine.css">
   <link rel="stylesheet" href="/static/css/room-status.css">
 </head>
 <body class="room-body">
-  <div class="status-art" aria-hidden="true"><img id="status-art-image" src="/static/assets/hero.webp" data-still="/static/assets/hero.png" alt=""></div>
   <header class="room-top"><a class="wordmark" href="/" aria-label="The Middleman home">MIDDLE<span>MAN</span></a></header>
   <main class="room-status" id="main" data-room="__ROOM_ID__" data-csrf="__CSRF__">
     <p class="k" id="kicker">Step 0</p>
     <h1 id="headline">Making your<br>computer.</h1>
     <p id="body">Preparing a disposable room for your secret.</p>
+    <div id="machine" class="machine-wrap"></div>
     <div id="banner" class="banner" role="alert" hidden></div>
     <div id="links"><a class="pill" id="open-room" href="/api/rooms/__ROOM_ID__/ticket" hidden>Open your room</a> <button class="pill quiet" id="cancel" type="button" hidden>Cancel room</button> <button class="pill" id="retry" type="button" hidden>Retry destruction now</button> <a class="pill" id="again" href="/create" hidden>Start a new room</a></div>
     <div id="invite"></div>
@@ -41,6 +42,7 @@
     <p id="msg" aria-live="polite"></p>
   </main>
   <script src="/static/js/lifecycle.js"></script>
+  <script src="/static/js/machine.js"></script>
   <script src="/static/js/room-status.js"></script>
 </body>
 </html>

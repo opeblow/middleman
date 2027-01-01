@@ -161,7 +161,7 @@ def test_signed_in_setup_is_responsive_and_usable(local_app: LocalApp, tmp_path:
             if width == 390:
                 page.screenshot(path=str(tmp_path / 'setup-mobile.png'), full_page=True)
         page.goto(local_app.desk_url + '/room/layout-check')
-        expect(page.locator('#status-art-image')).to_be_visible()
+        expect(page.locator('#machine .mc-svg')).to_be_visible()
         for width, height in ((1440, 900), (390, 844), (360, 800)):
             page.set_viewport_size({'width': width, 'height': height})
             assert page.evaluate('document.documentElement.scrollWidth === window.innerWidth')

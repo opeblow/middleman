@@ -278,7 +278,15 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
             role = data.get('role')
             if not isinstance(mode, str) or not isinstance(role, str):
                 raise HttpError(400, 'mode and role required')
-            created = ctx.service.create_room(mode, role, user)
+            currency = data.get('currency')
+            period = data.get('period')
+            created = ctx.service.create_room(
+                mode,
+                role,
+                user,
+                currency if isinstance(currency, str) else None,
+                period if isinstance(period, str) else None,
+            )
             ctx.service.invites[(created.id, user)] = created.invite
             send_json(
                 self,

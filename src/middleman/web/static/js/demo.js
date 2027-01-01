@@ -1,128 +1,153 @@
-/* Solo judge demo. Everything here is synthetic and local: no network calls.
-   The landlord's limit is demo data, disclosed after the verdict. The verdict
-   itself is computed by MMRules (shared vectors with the Python rules). */
+/* The offer call: a solo, fully local, clearly simulated demo. No network calls.
+   Jordan's budget is synthetic demo data, disclosed after the verdict. The verdict
+   is computed by MMRules (shared vectors with the Python rules). The attempt
+   counter lives in this tab only: it illustrates the real server-side rule and
+   is NOT a security control. */
 (function () {
   'use strict';
   var shell = document.querySelector('.demo-shell');
   var LIMIT = parseInt(shell.dataset.pairLimit, 10) || 2;
-  var KEY = 'mm-demo-v1';
-  var LANDLORDS = [
-    { min: 1650, cond: [] },
-    { min: 1850, cond: [['pets', 'refuse']] },
-    { min: 2300, cond: [['parking', 'refuse']] }
+  var KEY = 'mm-demo-v2';
+  var EMPLOYERS = [
+    { max: 96000, cond: [] },
+    { max: 104000, cond: [['remote', 'refuse']] },
+    { max: 74000, cond: [] }
   ];
-  var LABEL = { pets: 'pets', parking: 'parking' };
   var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var STEP_MS = reduced ? 0 : 750;
-
+  var HOLD_MS = 900, STEP = reduced ? 0 : 1100;
   var $ = function (id) { return document.getElementById(id); };
-  var form = $('seal-form'), roomCard = $('room-card'), verdictCard = $('verdict-card'), guardCard = $('guard-card');
-  var steps = document.querySelectorAll('.demo-steps li');
+  var SCENES = ['scene-ask', 'scene-told', 'scene-room', 'scene-verdict', 'scene-guard'];
+  var machine = MMMachine.mount($('machine'), { initial: { phase: 'creating', simulated: true, name: 'mm-room-demo', slotLabels: ['YOU', 'JORDAN'], fuse: 1 } });
+  machine.update({ phase: 'waiting_partner', simulated: true, name: 'mm-room-demo', slotLabels: ['YOU', 'JORDAN'], fuse: 1, slots: [false, false] });
 
   function load() { try { return JSON.parse(sessionStorage.getItem(KEY)); } catch (e) { return null; } }
   function save(s) { try { sessionStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* private mode */ } }
-  function fresh() {
-    var a = new Uint32Array(1); crypto.getRandomValues(a);
-    return { landlord: a[0] % LANDLORDS.length, attempts: 0 };
-  }
-  var state = load() || fresh();
-  save(state);
+  function fresh() { var a = new Uint32Array(1); crypto.getRandomValues(a); return { employer: a[0] % EMPLOYERS.length, attempts: 0 }; }
+  var state = load() || fresh(); save(state);
+  var timers = [];
+  function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
+  function clearTimers() { timers.forEach(clearTimeout); timers = []; }
 
   function money(n) { return '$' + n.toLocaleString('en-US'); }
-  function setStep(n) {
-    steps.forEach(function (li, i) {
-      li.classList.toggle('past', i + 1 < n);
-      if (i + 1 === n) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
-    });
-  }
-  function show(card) {
-    [form, roomCard, verdictCard, guardCard].forEach(function (c) { c.hidden = c !== card; });
-  }
+  function scene(id) { SCENES.forEach(function (s) { $(s).hidden = s !== id; }); }
   function attemptsLine() {
-    $('attempts').textContent = 'Room ' + Math.min(state.attempts + 1, LIMIT) + ' of ' + LIMIT +
-      ' allowed today for this pair (a demo of the real inference guard).';
+    $('attempts').textContent = 'Demo rooms used: ' + state.attempts + ' of ' + LIMIT + ' (a demo of the real repeat-question guard).';
   }
-
   function parseAmount(raw) {
     var m = /^\s*\$?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(k)?\s*$/i.exec(raw || '');
     if (!m) return null;
-    var n = parseFloat(m[1].replace(/,/g, '')) * (m[2] ? 1000 : 1);
-    n = Math.round(n);
-    return n >= 1 && n <= 1e12 ? n : null;
+    var n = Math.round(parseFloat(m[1].replace(/,/g, '')) * (m[2] ? 1000 : 1));
+    return n >= 20000 && n <= 500000 ? n : null;
+  }
+  function readInput() {
+    var err = $('amount-error'); err.textContent = '';
+    var amount = parseAmount($('amount').value);
+    if (amount === null) { err.textContent = 'Enter a whole yearly amount between 20,000 and 500,000, like 82,000.'; $('amount').focus(); return null; }
+    return amount;
+  }
+  function setM(o) {
+    var base = { simulated: true, name: 'mm-room-demo', slotLabels: ['YOU', 'JORDAN'], fuse: 1 };
+    Object.keys(o).forEach(function (k) { base[k] = o[k]; });
+    machine.update(base);
   }
 
-  function frames(roomName, sealedNote) {
-    function st(created, joined, sealedState, sealedLabel, decided, destroyed, destroyedLabel, notes) {
-      notes = notes || {};
-      return [
-        { id: 'created', label: 'Room created', state: created, note: notes.created || '' },
-        { id: 'joined', label: 'Landlord joined (demo data)', state: joined, note: '' },
-        { id: 'sealed', label: sealedLabel, state: sealedState, note: notes.sealed || '' },
-        { id: 'decided', label: 'Verdict reached', state: decided, note: notes.decided || '' },
-        { id: 'destroyed', label: destroyedLabel, state: destroyed, note: notes.destroyed || '' }
-      ];
-    }
-    var made = 'A fresh computer, born for this one question (simulated).';
+  /* --- path 1: just say it --- */
+  function told() {
+    var amount = readInput(); if (amount === null) return;
+    var e = EMPLOYERS[state.employer];
+    scene('scene-told');
+    var heard = 'You said ' + money(amount) + '. Jordan’s budget was ' + money(e.max) + '.';
+    var gap = e.max - amount;
+    $('told-title').textContent = gap > 0 ? 'Jordan offers exactly ' + money(amount) + '.' : 'Jordan says that is above budget.';
+    $('told-body').textContent = gap > 0
+      ? heard + ' You left ' + money(gap) + ' a year on the table, and you will never know it.'
+      : heard + ' Now Jordan knows your floor and you still do not know the budget.';
+    $('told-title').focus();
+  }
+
+  /* --- path 2: the room --- */
+  function run(amount, needRemote) {
+    var e = EMPLOYERS[state.employer];
+    var outcome = MMRules.decideMoney({ amount: e.max, conditions: e.cond }, { amount: amount, conditions: needRemote ? [['remote', 'need']] : [] });
+    state.attempts += 1; save(state);
+    $('amount').value = '';  // the number is never kept on this page
+    clearTimers();
+    scene('scene-room');
+    $('scene-room').scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
+    setM({ phase: 'creating' });
+    $('room-line').textContent = 'A fresh computer is being built for this one question.';
+    later(function () { setM({ phase: 'waiting_partner', slots: [false, false] }); $('room-line').textContent = 'Jordan joins. Nothing has been said yet.'; }, STEP);
+    later(function () { setM({ phase: 'sealing', slots: [true, false], sealed: 1 }); $('room-title').innerHTML = 'Sealed.<br><em>The number left your hands.</em>'; $('room-line').textContent = 'Your limit is inside. Jordan’s coin is still in their pocket.'; }, STEP * 2);
+    later(function () { setM({ phase: 'sealing', slots: [true, true], sealed: 2 }); $('room-line').textContent = 'Northwind’s budget goes in (demo data). Neither of you can see the other’s.'; }, STEP * 3.2);
+    later(function () { setM({ phase: 'deciding', slots: [true, true], sealed: 2 }); $('room-title').innerHTML = 'Deciding.<br><em>Rules, not a chatbot.</em>'; $('room-line').textContent = 'A fixed rule compares two numbers and any non-negotiables. It can only answer yes or no.'; }, STEP * 4.2);
+    later(function () { setM({ phase: 'destroy_pending', slots: [true, true], sealed: 2, outcome: outcome }); $('room-title').innerHTML = 'Verdict in.<br><em>Now the room is deleted.</em>'; $('room-line').textContent = 'A real room waits for the Sprites API to answer 404 before saying gone. This one is a drawing.'; }, STEP * 5.6);
+    later(function () { setM({ phase: 'destroyed', slots: [true, true], sealed: 2, outcome: outcome, fuse: 0 }); }, STEP * 6.8);
+    later(function () { verdict(outcome, amount, needRemote); }, STEP * 7.6);
+  }
+  function lifecycleFrames() {
+    var notes = 'Simulated';
     return [
-      st('done', 'active', 'pending', 'Limits sealed (0 of 2)', 'pending', 'pending', 'Destruction confirmed', { created: made }),
-      st('done', 'done', 'active', 'Limits sealed (0 of 2)', 'pending', 'pending', 'Destruction confirmed', { created: made }),
-      st('done', 'done', 'active', 'Limits sealed (1 of 2)', 'pending', 'pending', 'Destruction confirmed', { created: made, sealed: 'The landlord sealed (demo data).' }),
-      st('done', 'done', 'done', 'Both limits sealed', 'active', 'pending', 'Destruction confirmed', { created: made, sealed: sealedNote }),
-      st('done', 'done', 'done', 'Both limits sealed', 'done', 'active', 'Destroying — a real room waits here for a 404', { created: made, sealed: sealedNote, decided: 'Computed by the overlap rules. Only this answer leaves the room.' }),
-      st('done', 'done', 'done', 'Both limits sealed', 'done', 'done', 'Destruction simulated, not confirmed', { created: made, sealed: sealedNote, decided: 'Computed by the overlap rules. Only this answer leaves the room.', destroyed: 'No Sprite existed, so there was no 404 to wait for. In a real room this step turns green only after the Sprites API says 404.' })
+      { id: 'created', label: 'Room created', state: 'done', note: 'A drawing, not a Sprite.' },
+      { id: 'joined', label: 'Jordan joined (demo data)', state: 'done', note: '' },
+      { id: 'sealed', label: 'Both limits sealed', state: 'done', note: 'Your limit went to the room, not to any desk.' },
+      { id: 'decided', label: 'Verdict reached', state: 'done', note: 'Computed by the overlap rules, in your browser.' },
+      { id: 'destroyed', label: 'Destruction simulated, not confirmed', state: 'done', note: notes + ': a real room waits for a 404 here.' }
     ];
   }
-
-  function play(outcome, landlord, amount) {
-    show(roomCard); setStep(2);
-    var name = 'mm-room-demo-' + Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(3)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
-    $('room-name').textContent = name + '  ·  simulated, no such Sprite';
-    var list = $('lifecycle'); list.replaceChildren();
-    var fs = frames(name, 'Your limit went to the room, not to any desk.');
-    var i = 0;
-    (function tick() {
-      MMLifecycle.render(list, fs[i], { simulated: true });
-      i += 1;
-      if (i < fs.length) setTimeout(tick, STEP_MS); else setTimeout(function () { verdict(outcome, landlord); }, STEP_MS);
-    })();
-  }
-
-  function verdict(outcome, landlord) {
-    show(verdictCard); setStep(3);
+  function verdict(outcome, amount, needRemote) {
+    var e = EMPLOYERS[state.employer];
+    scene('scene-verdict');
     var yes = outcome === 'overlap';
     $('verdict-title').textContent = yes ? 'You overlap.' : 'No overlap.';
     $('verdict-sub').textContent = yes
-      ? 'Go and shake on it. Maya and the landlord each learned exactly this — and nothing else.'
-      : 'Nothing else to report — not the gap, not who was closer, not whether it was the money or a condition.';
-    var refuses = landlord.cond.map(function (c) { return LABEL[c[0]]; });
-    $('reveal').textContent = 'The landlord (synthetic) had sealed a minimum of ' + money(landlord.min) +
-      (refuses.length ? ' and refuses ' + refuses.join(' and ') : ' with no conditions') + '.';
-    $('again').hidden = false;
+      ? 'There is room to talk. Maya and Jordan each learned exactly this, and nothing else.'
+      : 'Nothing else to report: not the gap, not who was closer, not whether it was money or a condition.';
+    $('led-revealed').textContent = yes ? 'You overlap.' : 'No overlap.';
+    $('led-private').textContent = 'Your ' + money(amount) + (needRemote ? ' and your need to work remotely' : '') + ', and Jordan’s budget. Neither reached the other person, or any server.';
+    $('led-demo').textContent = 'Shown here only because Jordan is synthetic: Northwind’s sealed budget was ' + money(e.max) + (e.cond.length ? ' and it refuses remote work' : '') +
+      '. In a real room nobody ever sees the other side’s number.' + (yes && e.max - amount > 0 ? ' If you had just said ' + money(amount) + ', you would have left ' + money(e.max - amount) + ' on the table.' : '');
+    MMLifecycle.render($('lifecycle'), lifecycleFrames(), { simulated: true });
     $('verdict-title').focus();
   }
 
-  form.addEventListener('submit', function (e) {
-    e.preventDefault();
-    var err = $('amount-error'); err.textContent = '';
-    if (state.attempts >= LIMIT) { show(guardCard); return; }
-    var amount = parseAmount($('amount').value);
-    if (amount === null) { err.textContent = 'Enter a whole amount, like 1,900.'; $('amount').focus(); return; }
-    var conds = Array.prototype.map.call(form.querySelectorAll('input[name=cond]:checked'), function (c) { return [c.value, 'need']; });
-    var landlord = LANDLORDS[state.landlord];
-    var outcome = MMRules.decideMoney({ amount: amount, conditions: conds }, { amount: landlord.min, conditions: landlord.cond });
-    state.attempts += 1; save(state);
-    $('amount').value = '';  // the number is never stored, not even in this page
-    play(outcome, landlord, amount);
-  });
-
-  function again() {
-    if (state.attempts >= LIMIT) { show(guardCard); setStep(3); guardCard.querySelector('h2').scrollIntoView({ block: 'nearest' }); return; }
-    show(form); setStep(1); attemptsLine(); $('amount').focus();
+  /* --- press and hold to seal --- */
+  var btn = $('seal-btn'), holdTimer = null, holdStart = 0, holding = false;
+  function ring(p) { btn.style.setProperty('--hold', String(p)); }
+  function cancelHold() { holding = false; clearInterval(holdTimer); ring(0); btn.classList.remove('is-holding'); }
+  function seal() {
+    if (state.attempts >= LIMIT) { scene('scene-guard'); return; }
+    var amount = readInput(); if (amount === null) return;
+    run(amount, $('need-remote').checked);
   }
-  function reset() { state = fresh(); save(state); show(form); setStep(1); attemptsLine(); $('amount').focus(); }
-  $('again').addEventListener('click', again);
+  btn.addEventListener('pointerdown', function (ev) {
+    if (ev.button !== 0 && ev.pointerType === 'mouse') return;
+    if (reduced) return;
+    ev.preventDefault();
+    if (state.attempts >= LIMIT) { scene('scene-guard'); return; }
+    if (readInput() === null) return;
+    holding = true; holdStart = Date.now(); btn.classList.add('is-holding');
+    holdTimer = setInterval(function () {
+      var p = Math.min(1, (Date.now() - holdStart) / HOLD_MS); ring(p);
+      if (p >= 1) { cancelHold(); seal(); }
+    }, 30);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (t) { btn.addEventListener(t, function () { if (holding) cancelHold(); }); });
+  btn.addEventListener('click', function (ev) {
+    if (ev.detail === 0 || reduced) { seal(); }   // keyboard, assistive tech, reduced motion: one press
+  });
+  btn.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
+  $('amount').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); seal(); } });
+  $('tell-btn').addEventListener('click', told);
+  $('told-back').addEventListener('click', function () { scene('scene-ask'); $('amount').focus(); });
+
+  function back() {
+    if (state.attempts >= LIMIT) { scene('scene-guard'); return; }
+    clearTimers(); scene('scene-ask'); attemptsLine();
+    setM({ phase: 'waiting_partner', slots: [false, false] }); $('amount').focus();
+  }
+  function reset() { state = fresh(); save(state); back(); }
+  $('again').addEventListener('click', back);
   $('reset').addEventListener('click', reset);
   $('reset2').addEventListener('click', reset);
-
-  show(form); attemptsLine();
+  scene('scene-ask'); attemptsLine();
 })();

@@ -65,6 +65,7 @@ def load_config() -> RoomConfig:
         mode=mode,  # type: ignore[arg-type]
         a_role=a_role,
         b_role=b_role,
+        unit=data.get('unit', ''),
     )
 
 

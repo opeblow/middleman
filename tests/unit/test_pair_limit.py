@@ -59,3 +59,38 @@ def test_undecided_rooms_do_not_consume_the_budget(tmp_path: Path) -> None:
         repo.update(f'x{i}', b_user='bob', status='done')
     repo.insert(_row('y', 'alice', outcome=None, at=NOW))
     assert repo.claim_join('y', invite_hash('invite-y'), 'bob', now=NOW) == 'joined'
+
+
+def test_total_pair_budget_spans_topics(tmp_path: Path) -> None:
+    repo = Repository(str(tmp_path / 'd.db'))
+    for i, mode in enumerate(('rent', 'salary', 'price', 'rent')):
+        _decided(repo, f'r{i}', 'alice', 'bob', mode, NOW - 1000 - i)
+    repo.insert(_row('x', 'alice', 'salary', outcome=None, at=NOW))
+    # salary has only 1 decided room, yet the pair has 4 across topics
+    assert repo.claim_join('x', invite_hash('invite-x'), 'bob', now=NOW) == 'pair_total_limit'
+
+
+def test_fresh_accounts_cannot_probe_one_person_past_their_budget(tmp_path: Path) -> None:
+    repo = Repository(str(tmp_path / 'd.db'))
+    # victim "vic" answered 4 salary rooms against 4 different throwaway accounts
+    for i in range(4):
+        _decided(repo, f'v{i}', f'burner{i}', 'vic', 'salary', NOW - 500 - i)
+    repo.insert(_row('v9', 'burner9', 'salary', outcome=None, at=NOW))
+    assert repo.claim_join('v9', invite_hash('invite-v9'), 'vic', now=NOW) == 'user_limit'
+    # and the same cap applies when the victim is the inviting side
+    repo.insert(_row('v10', 'vic', 'salary', outcome=None, at=NOW))
+    assert repo.claim_join('v10', invite_hash('invite-v10'), 'burner10', now=NOW) == 'creator_limit'
+    repo.update('v10', status='failed')
+    # a different topic is a different budget
+    repo.insert(_row('v11', 'burner11', 'rent', outcome=None, at=NOW))
+    assert repo.claim_join('v11', invite_hash('invite-v11'), 'vic', now=NOW) == 'joined'
+
+
+def test_window_is_sliding_not_a_calendar_day(tmp_path: Path) -> None:
+    repo = Repository(str(tmp_path / 'd.db'))
+    _decided(repo, 'r1', 'alice', 'bob', 'rent', NOW - 86_399)  # just inside 24h
+    _decided(repo, 'r2', 'alice', 'bob', 'rent', NOW - 86_398)
+    repo.insert(_row('r3', 'alice', outcome=None, at=NOW))
+    assert repo.claim_join('r3', invite_hash('invite-r3'), 'bob', now=NOW) == 'pair_limit'
+    # one second later than r1's 24h mark the oldest room falls out of the window
+    assert repo.claim_join('r3', invite_hash('invite-r3'), 'bob', now=NOW + 2) == 'joined'

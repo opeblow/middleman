@@ -11,6 +11,7 @@ ROOM_FILES = (
     'middleman/domain/amounts.py',
     'middleman/domain/conditions.py',
     'middleman/domain/redaction.py',
+    'middleman/domain/units.py',
     'middleman/domain/rules.py',
     'middleman/security/__init__.py',
     'middleman/security/tickets.py',

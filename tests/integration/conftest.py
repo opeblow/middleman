@@ -64,3 +64,12 @@ def local_app(tmp_path: Path) -> Iterator[LocalApp]:
         room_server.shutdown()
         desk_server.server_close()
         room_server.server_close()
+
+
+@pytest.fixture
+def quick_destroy(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Make 'wait for the 404' return immediately so failure paths are fast to test."""
+    from middleman.desk import services as desk_services  # noqa: PLC0415
+
+    monkeypatch.setattr(desk_services, 'DESTROY_CONFIRM_TIMEOUT_SECONDS', 0)
+    yield

@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from middleman.domain.conditions import conditions_for
+from middleman.domain.units import describe_unit
 from middleman.http_util import (
     MAX_AUDIO_BYTES,
     HttpError,
@@ -31,7 +32,7 @@ _ENTRY_HTML = """<!doctype html><html lang="en"><meta charset="utf-8">
 .layout{max-width:1320px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(390px,.82fr);gap:clamp(40px,7vw,110px);align-items:start;padding:clamp(42px,6vh,72px) 0 70px}.intro{min-width:0;padding-top:12px}.k{color:var(--muted);font-size:13px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;margin:0 0 18px}.intro h1{font:600 clamp(48px,6.5vw,88px)/.99 'Inter Display',Inter,system-ui,sans-serif;letter-spacing:-.065em;margin:0 0 24px;max-width:740px}.intro h1 span{color:var(--muted)}.intro-copy{font-size:17px;line-height:1.65;color:var(--body);max-width:560px;margin:0}.art{width:min(100%,470px);margin:18px auto 0;display:block;object-fit:contain;filter:drop-shadow(0 24px 32px rgba(12,13,16,.06))}
 .panel{background:#fff;border:1px solid var(--line);border-radius:25px;padding:clamp(24px,3vw,42px);box-shadow:0 22px 60px rgba(12,13,16,.055)}.panel-top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:22px}.step{font-size:12px;letter-spacing:.11em;text-transform:uppercase;font-weight:700;color:var(--muted)}.lock{font-size:12px;color:var(--body)}.panel h2{font:600 28px/1.1 'Inter Display',Inter,sans-serif;letter-spacing:-.04em;margin:0 0 8px}.hint{color:var(--body);font-size:14px;line-height:1.5;margin:0 0 22px}
 input,button{font:inherit}input[type=text],input[type=number]{border:1px solid var(--line);border-radius:13px;padding:15px 16px;background:#fff;width:100%;min-width:0;min-height:54px;color:var(--ink);outline:none}input:focus{border-color:var(--ink);box-shadow:0 0 0 3px rgba(12,13,16,.08)}
-.pill{background:var(--ink);color:#fff;border:1px solid var(--ink);border-radius:99px;padding:14px 21px;font-weight:600;cursor:pointer;min-height:52px;transition:transform .18s,background .18s}.pill:hover{transform:translateY(-1px);background:#25272c}.pill:focus-visible{outline:3px solid var(--gold);outline-offset:3px}.row{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:12px 0}.audio-row{display:grid;grid-template-columns:1fr auto}.audio-row #audio{grid-column:1/-1}.secondary{background:#fff;color:var(--ink);border-color:var(--line)}.secondary:hover{background:#f8f8f9}.money-row{margin-top:10px}.money-row input{max-width:100%}.choice-row{display:grid;grid-template-columns:1fr 1fr}.choice-row .pill{background:#fff;color:var(--ink);border-color:var(--line)}.choice-row .pill:hover{border-color:var(--ink)}
+.pill{background:var(--ink);color:#fff;border:1px solid var(--ink);border-radius:99px;padding:14px 21px;font-weight:600;cursor:pointer;min-height:52px;transition:transform .18s,background .18s}.pill:hover{transform:translateY(-1px);background:#25272c}.pill:focus-visible{outline:3px solid var(--gold);outline-offset:3px}.row{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:12px 0}.audio-row{display:grid;grid-template-columns:1fr auto}.audio-row #audio{grid-column:1/-1}.secondary{background:#fff;color:var(--ink);border-color:var(--line)}.secondary:hover{background:#f8f8f9}.semantic{display:block;font-size:13px;line-height:1.45;color:#4d5158;margin:4px 0 8px}.semantic span{display:block;color:#6c7078;margin-left:24px;font-size:12px}.money-row{margin-top:10px}.unit{font-weight:600;color:#4d5158;white-space:nowrap}.money-row input{max-width:100%}.choice-row{display:grid;grid-template-columns:1fr 1fr}.choice-row .pill{background:#fff;color:var(--ink);border-color:var(--line)}.choice-row .pill:hover{border-color:var(--ink)}
 .conditions-label{font-size:13px;font-weight:650;color:var(--body);margin:22px 0 8px}.cond{display:flex;align-items:center;gap:9px;border:1px solid var(--line);border-radius:13px;padding:11px 12px;margin:8px 0;background:#fff;font-size:13px;color:var(--body)}.cond input{accent-color:var(--ink)}.cond select{margin-left:auto;border:1px solid var(--line);border-radius:8px;background:#fff;padding:7px;color:var(--ink)}#seal{width:100%;margin-top:20px;min-height:56px}#msg{min-height:22px;color:var(--body);font-size:14px;margin:12px 0 0}.privacy-note{border-top:1px solid #eceef0;padding-top:16px;margin-top:18px;color:var(--muted);font-size:12px;line-height:1.5}
 @media(max-width:900px){body{padding-inline:clamp(20px,5vw,48px)}.layout{grid-template-columns:minmax(0,1fr) minmax(340px,.9fr);gap:32px}.intro h1{font-size:clamp(48px,7vw,68px)}.panel{padding:26px}}
 @media(max-width:700px){.topbar{height:68px}.room-tag{font-size:10px}.layout{display:flex;flex-direction:column;align-items:stretch;gap:22px;padding:34px 0 48px}.intro h1{font-size:clamp(46px,12vw,64px);margin-bottom:16px}.intro-copy{font-size:15px}.art{width:min(68%,250px);margin:8px auto 0}.panel{border-radius:21px;padding:22px 18px}.panel-top{margin-bottom:18px}.panel h2{font-size:25px}.audio-row{grid-template-columns:1fr}.audio-row #audio{grid-column:auto}.audio-row button{width:100%}.pill{min-height:50px}.step{font-size:10px}}
@@ -47,6 +48,7 @@ input,button{font:inherit}input[type=text],input[type=number]{border:1px solid v
 <div class="row audio-row" id="limitInputRow"><button class="pill" id="speak" type="button">Hold to speak</button>
 <input id="audio" type="text" placeholder="Or type: 850,000" aria-label="Your limit">
 <button class="pill secondary" id="hear" type="button">Check what was heard</button></div>
+<label class="semantic"><input type="checkbox" id="semantic"> Also ask Pinecone for synonyms. <span>Off by default: suggestions are matched inside this room and nothing leaves it. If you tick this, your words go to Pinecone with amounts removed, but names, places and other words are <b>not</b> removed.</span></label>
 __AMOUNT_FIELD__
 __MISTLETOE_FIELD__
 <p class="conditions-label">Conditions (optional)</p>
@@ -90,9 +92,10 @@ if (isMistletoe) {
 let mistletoeAnswer = null;
 document.getElementById('yes').onclick = () => { mistletoeAnswer = true; document.getElementById('yes').style.borderColor = '#0C0D10'; document.getElementById('no').style.borderColor = ''; };
 document.getElementById('no').onclick = () => { mistletoeAnswer = false; document.getElementById('no').style.borderColor = '#0C0D10'; document.getElementById('yes').style.borderColor = ''; };
+const semanticOn = () => { const c = document.getElementById('semantic'); return !!(c && c.checked); };
 document.getElementById('hear').onclick = async () => {
   const audio = document.getElementById('audio').value;
-  const resp = await fetch(API_BASE + 'api/type',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket,text:audio})});
+  const resp = await fetch(API_BASE + 'api/type',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket,text:audio,semantic:semanticOn()})});
   const data = await resp.json();
   if(!resp.ok){ setMsg(data.message||'Could not hear that'); return; }
   setMsg('Heard: '+data.transcript);
@@ -124,7 +127,7 @@ const startRecording = async () => {
       const mime = current.mimeType || 'audio/webm';
       if (rec === current) rec = null;
       const blob = new Blob(chunks, {type: mime});
-      const resp = await fetch(API_BASE + 'api/hear', {method:'POST', headers:{'Content-Type':blob.type,'X-Ticket':ticket}, body: blob});
+      const resp = await fetch(API_BASE + 'api/hear', {method:'POST', headers:{'Content-Type':blob.type,'X-Ticket':ticket,'X-Semantic':semanticOn()?'1':'0'}, body: blob});
       const data = await resp.json();
       if (!resp.ok) { setMsg(data.message||'Could not hear that'); return; }
       setMsg('Heard: '+data.transcript);
@@ -242,7 +245,13 @@ def make_handler(
                 if mistletoe
                 else (
                     f'You are joining {escape(mode)} as {escape(participant.role)}. '
-                    'Speak or type your limit. Nothing is sealed until you press <b>Seal it</b>.'
+                    'Speak or type your limit'
+                    + (
+                        f' in <b>{escape(describe_unit(service.config.unit))}</b>'
+                        if service.config.unit
+                        else ''
+                    )
+                    + '. Nothing is sealed until you press <b>Seal it</b>.'
                 )
             )
             amount_field = (
@@ -250,7 +259,7 @@ def make_handler(
                 if mistletoe
                 else (
                     '<div class="row money-row" id="amountRow"><input id="amount" type="number" min="1" '
-                    'placeholder="Amount in naira" aria-label="Amount in naira"></div>'
+                    'placeholder="Amount" aria-label="Amount"><span class="unit">__UNIT__</span></div>'
                 )
             )
             mistletoe_field = (
@@ -269,7 +278,10 @@ def make_handler(
                 .replace('__MODE_JSON__', json.dumps(mode))
                 .replace('__MISTLETOE_JSON__', json.dumps(mistletoe))
                 .replace('__CONDITIONS_JSON__', json.dumps(conds))
-                .replace('__AMOUNT_FIELD__', amount_field)
+                .replace(
+                    '__AMOUNT_FIELD__',
+                    amount_field.replace('__UNIT__', escape(describe_unit(service.config.unit))),
+                )
                 .replace('__MISTLETOE_FIELD__', mistletoe_field)
                 .replace('__MODE_CLASS__', 'mistletoe-mode' if mistletoe else '')
                 .replace(
@@ -300,7 +312,8 @@ def make_handler(
                 return
             data = self.rfile.read(length) if length else b''
             content_type = self.headers.get('Content-Type', 'application/octet-stream')
-            send_json(self, 200, service.hear(ticket, data, content_type))
+            semantic = self.headers.get('X-Semantic', '') == '1'
+            send_json(self, 200, service.hear(ticket, data, content_type, semantic))
 
         def _type(self, name: str) -> None:
             service = self._service(name)
@@ -309,7 +322,7 @@ def make_handler(
             text = data.get('text')
             if not isinstance(ticket, str) or not isinstance(text, str):
                 raise HttpError(400, 'ticket and text required')
-            send_json(self, 200, service.typed(ticket, text))
+            send_json(self, 200, service.typed(ticket, text, data.get('semantic') is True))
 
         def _seal(self, name: str) -> None:
             service = self._service(name)

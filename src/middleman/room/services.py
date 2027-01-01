@@ -9,7 +9,13 @@ from dataclasses import dataclass
 
 from middleman.adapters.base import DeepgramAdapter, PineconeAdapter
 from middleman.domain.amounts import AmountError, parse_amount
-from middleman.domain.conditions import MODES, condition_ids, conditions_for, suggest_conditions
+from middleman.domain.conditions import (
+    MODES,
+    condition_ids,
+    conditions_for,
+    match_conditions,
+    suggest_conditions,
+)
 from middleman.domain.redaction import redact_amounts
 from middleman.domain.rules import (
     Mode,
@@ -45,6 +51,7 @@ class RoomConfig:
     mode: Mode
     a_role: str
     b_role: str
+    unit: str = ''
 
 
 class RoomService:
@@ -95,16 +102,31 @@ class RoomService:
             return 'b', state.b
         raise RoomError(409, 'Room is full')
 
-    def _suggest(self, mode: Mode, text: str) -> list[str]:
-        try:
-            # Never send the limit itself to a third-party provider.
-            matches = self.pinecone.suggest(mode, redact_amounts(text))
-            return suggest_conditions(mode, matches)[:MAX_CONDITIONS]
-        except Exception:
-            _log.warning('Pinecone suggestions unavailable; using full condition list')
-            return [c.id for c in conditions_for(mode)][:MAX_CONDITIONS]
+    def _suggest(self, mode: Mode, text: str, semantic: bool = False) -> list[str]:
+        """Local matching always; Pinecone only if the person explicitly opted in.
 
-    def hear(self, token: str, audio: bytes, content_type: str | None = None) -> dict[str, object]:
+        Redaction removes amounts, not names or places, so the default sends
+        nothing to any third party.
+        """
+        local = match_conditions(mode, text)[:MAX_CONDITIONS]
+        if not semantic:
+            return local or [c.id for c in conditions_for(mode)][:MAX_CONDITIONS]
+        try:
+            matches = self.pinecone.suggest(mode, redact_amounts(text))
+            remote = suggest_conditions(mode, matches)
+        except Exception:
+            _log.warning('Pinecone suggestions unavailable; using local matches only')
+            return local or [c.id for c in conditions_for(mode)][:MAX_CONDITIONS]
+        merged = list(dict.fromkeys([*local, *remote]))
+        return merged[:MAX_CONDITIONS]
+
+    def hear(
+        self,
+        token: str,
+        audio: bytes,
+        content_type: str | None = None,
+        semantic: bool = False,
+    ) -> dict[str, object]:
         ticket = self._ticket(token)
         with self._lock:
             state = self.store.load()
@@ -114,7 +136,7 @@ class RoomService:
             state.hear_calls[side] = state.hear_calls.get(side, 0) + 1
             self.store.save(state)
         transcript = self.deepgram.listen(audio, content_type)
-        conditions = self._suggest(self.config.mode, transcript)
+        conditions = self._suggest(self.config.mode, transcript, semantic)
         try:
             amount: int | None = parse_amount(transcript)
         except AmountError:
@@ -125,7 +147,7 @@ class RoomService:
             'conditions': conditions,
         }
 
-    def typed(self, token: str, text: str) -> dict[str, object]:
+    def typed(self, token: str, text: str, semantic: bool = False) -> dict[str, object]:
         ticket = self._ticket(token)
         with self._lock:
             state = self.store.load()
@@ -134,7 +156,7 @@ class RoomService:
                 raise RoomError(429, 'Too many typed requests')
             state.typed_calls[side] = state.typed_calls.get(side, 0) + 1
             self.store.save(state)
-        conditions = self._suggest(self.config.mode, text)
+        conditions = self._suggest(self.config.mode, text, semantic)
         try:
             amount: int | None = parse_amount(text)
         except AmountError:

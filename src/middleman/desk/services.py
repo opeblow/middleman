@@ -11,6 +11,7 @@ from middleman.adapters.factory import AdapterBundle
 from middleman.config import Config
 from middleman.domain.conditions import MODES
 from middleman.domain.lifecycle import LifecycleInput, phase_of, stages_of
+from middleman.domain.units import describe_unit, make_unit
 from middleman.security.signatures import invite_hash, verify_body
 from middleman.security.tickets import make_ticket
 
@@ -71,7 +72,14 @@ class DeskService:
     def _invite_url(self, row: RoomRow, invite: str) -> str:
         return f'{self.config.desk_url}/r/{row.id}?i={invite}'
 
-    def create_room(self, mode: str, role: str, user: str) -> CreatedRoom:
+    def create_room(
+        self,
+        mode: str,
+        role: str,
+        user: str,
+        currency: str | None = None,
+        period: str | None = None,
+    ) -> CreatedRoom:
         self._reserve_create_attempt(user)
         if mode not in MODES:
             raise ServiceError(400, 'Unknown mode')
@@ -79,6 +87,10 @@ class DeskService:
         if role not in spec.roles:
             raise ServiceError(400, 'Unknown role')
         b_role = spec.roles[1] if role == spec.roles[0] else spec.roles[0]
+        try:
+            unit = make_unit(mode, currency, period)
+        except ValueError as exc:
+            raise ServiceError(400, str(exc)) from exc
 
         now = int(time.time())
         room_id = secrets.token_hex(8)
@@ -101,6 +113,7 @@ class DeskService:
             created_at=now,
             expires_at=now + EXPIRY_SECONDS,
             destroyed_at=None,
+            unit=unit,
         )
         reservation = self.repo.reserve_room(row)
         if reservation == 'active_user':
@@ -109,7 +122,7 @@ class DeskService:
             raise ServiceError(429, 'Both rooms are busy. Try again soon.')
         try:
             url = self.adapters.sprites.create_room(sprite_name)
-            self._write_room_files(sprite_name, room_id, room_key.hex(), mode, role, b_role)
+            self._write_room_files(sprite_name, room_id, room_key.hex(), mode, role, b_role, unit)
             env = {
                 'ROOM_ID': room_id,
                 'ROOM_KEY': room_key.hex(),
@@ -167,7 +180,14 @@ class DeskService:
             self._create_events[user] = recent
 
     def _write_room_files(
-        self, sprite_name: str, room_id: str, room_key_hex: str, mode: str, a_role: str, b_role: str
+        self,
+        sprite_name: str,
+        room_id: str,
+        room_key_hex: str,
+        mode: str,
+        a_role: str,
+        b_role: str,
+        unit: str,
     ) -> None:
         for path, data in room_files().items():
             self.adapters.sprites.write_file(
@@ -180,6 +200,7 @@ class DeskService:
                 'mode': mode,
                 'a_role': a_role,
                 'b_role': b_role,
+                'unit': unit,
             },
             separators=(',', ':'),
         ).encode('utf-8')
@@ -212,11 +233,15 @@ class DeskService:
         result: dict[str, object] = {
             'status': row.status,
             'mode': row.mode,
+            'unit': row.unit,
+            'unit_text': describe_unit(row.unit),
             'phase': phase_of(state),
             'stages': stages_of(state),
             'sealed_count': min(row.sealed_count, 2),
             'is_creator': user == row.a_user,
             'expires_at': row.expires_at,
+            'ttl_seconds': EXPIRY_SECONDS,
+            'now': int(time.time()),
         }
         if row.outcome is not None:
             result['outcome'] = row.outcome
@@ -283,7 +308,9 @@ class DeskService:
             'provider_exposure': [
                 'Fly.io Sprites hosts the room while it runs and can operate on its disk.',
                 'If you used your voice, Deepgram received that audio to transcribe it.',
-                'Condition suggestions send only your words with numbers removed to Pinecone.',
+                'Condition suggestions are matched inside the room and send nothing out. Only if '
+                'you tick "Also ask Pinecone" are your words sent to Pinecone, with amounts removed '
+                'but names, places and other words NOT removed.',
                 'Box stores the receipt text: room id, mode, outcome, timestamps.',
             ],
             'not_claimed': [
@@ -331,6 +358,21 @@ class DeskService:
             'closed': (409, 'This invitation has expired or the room is already closed.'),
             'occupied': (403, 'Someone else already used this single-use invitation.'),
             'active_user': (409, 'You already have an active room.'),
+            'pair_total_limit': (
+                429,
+                'You two have already compared several topics today. Each answer reveals '
+                'a little, so rooms between the same accounts are paused for 24 hours.',
+            ),
+            'user_limit': (
+                429,
+                'You have reached the daily limit of answered rooms for this topic. '
+                'Each answer reveals a little about your limit, whoever you compare with.',
+            ),
+            'creator_limit': (
+                429,
+                'The person who invited you has reached their daily limit of answered '
+                'rooms for this topic. Try again tomorrow.',
+            ),
             'pair_limit': (
                 429,
                 'You two have already compared this topic twice today. '

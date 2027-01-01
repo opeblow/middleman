@@ -52,6 +52,7 @@ class LocalSpritesAdapter(FakeSpritesAdapter):
             mode=env['MODE'],
             a_role=str(data.get('a_role', '')),
             b_role=str(data.get('b_role', '')),
+            unit=str(data.get('unit', '')),
         )
 
         def send_verdict(body: bytes, signature: str) -> None:

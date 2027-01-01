@@ -5,7 +5,7 @@ from playwright.sync_api import expect, sync_playwright
 from .conftest import LocalApp, launch_browser
 
 OVERLAP_JS = """() => {
-  const a = document.getElementById('status-art-image').getBoundingClientRect();
+  const a = document.querySelector('#machine .mc-svg').getBoundingClientRect();
   const els = [...document.querySelectorAll(
     '#headline,#body,#links .pill:not([hidden]),.life,#banner:not([hidden])')];
   return els.filter(e => { const r = e.getBoundingClientRect();

@@ -7,8 +7,7 @@
   var rid = encodeURIComponent(main.dataset.room), csrf = main.dataset.csrf;
   var $ = function (id) { return document.getElementById(id); };
   var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var art = $('status-art-image');
-  var ART = { hero: art.src, still: art.dataset.still };
+  var machine = MMMachine.mount($('machine'), { initial: { phase: 'creating', name: 'mm-room-' + main.dataset.room } });
   var VERDICT = {
     overlap: [['You overlap.'], ['Go and'], ['shake on it.', 1]],
     no_overlap: [['No overlap.'], ['Nothing else'], ['to report.', 1]],
@@ -36,9 +35,10 @@
     var b = $('banner'); b.hidden = !text; b.textContent = text || ''; b.classList.toggle('bad', !!bad);
   }
   function show(id, on) { $(id).hidden = !on; }
-  function setArt(kind) {
-    var src = { hero: '/static/assets/hero', verdict: '/static/assets/verdict', gone: '/static/assets/gone' }[kind];
-    art.src = src + (reduced ? '.png' : '.webp');
+  function fuseOf(d) {
+    if (d.destroyed) return 0;
+    var left = d.expires_at - (d.now || Math.floor(Date.now() / 1000));
+    return Math.max(0, Math.min(1, left / (d.ttl_seconds || 1800)));
   }
   function list(id, items) {
     var ul = $(id); ul.replaceChildren();
@@ -64,13 +64,17 @@
     $('lifecycle').setAttribute('aria-label', 'Room lifecycle');
     MMLifecycle.render($('lifecycle'), d.stages);
     var hasVerdict = !!d.outcome;
+    machine.update({
+      phase: phase, sealed: d.sealed_count, outcome: d.outcome || null, fuse: fuseOf(d),
+      name: 'mm-room-' + main.dataset.room,
+      goneAt: d.destroyed_at ? new Date(d.destroyed_at * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''
+    });
     show('open-room', false); show('cancel', false); show('retry', false); show('again', false); show('verdict-tools', hasVerdict);
     banner('');
     $('invite').replaceChildren();
     if (hasVerdict) {
       $('kicker').textContent = 'The verdict';
       headline(VERDICT[d.outcome] || [['The verdict'], ['is ready.', 1]]);
-      setArt(d.destroyed ? 'gone' : 'verdict');
       if (phase === 'destroyed') {
         $('body').textContent = 'Destruction confirmed: the Sprites API now answers 404 for this room. The receipt records the outcome only.';
       } else if (phase === 'destroy_failed') {
@@ -84,7 +88,6 @@
     } else {
       var L = LINES[phase] || LINES.creating;
       $('kicker').textContent = L.k; headline(L.h); $('body').textContent = L.b;
-      setArt(phase === 'closed_unused' ? 'gone' : 'hero');
       if (phase === 'sealing' || phase === 'waiting_partner') show('open-room', true);
       if ((phase === 'waiting_partner' || phase === 'sealing') && d.is_creator) show('cancel', true);
       if (phase === 'sealing') $('body').textContent = L.b + ' ' + d.sealed_count + ' of 2 sealed.';

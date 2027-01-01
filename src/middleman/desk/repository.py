@@ -6,8 +6,16 @@ import threading
 import time
 from dataclasses import dataclass
 
-ACTIVE_STATUSES = ('creating', 'waiting_a', 'waiting_b', 'deciding', 'destroying')
-PAIR_DECISION_LIMIT = 2
+ACTIVE_STATUSES = (
+    'creating',
+    'waiting_a',
+    'waiting_b',
+    'deciding',
+    'destroying',
+)
+PAIR_DECISION_LIMIT = 2  # decided rooms per pair per mode per window
+PAIR_TOTAL_LIMIT = 4  # decided rooms per pair across all modes per window
+USER_DECISION_LIMIT = 4  # decided rooms per ACCOUNT per mode per window, any counterpart
 PAIR_WINDOW_SECONDS = 24 * 60 * 60
 
 
@@ -29,6 +37,7 @@ class RoomRow:
     expires_at: int
     destroyed_at: int | None
     sealed_count: int = 0
+    unit: str = ''
 
 
 class Repository:
@@ -60,6 +69,8 @@ class Repository:
             columns = {r['name'] for r in conn.execute('PRAGMA table_info(rooms)')}
             if 'sealed_count' not in columns:
                 conn.execute('ALTER TABLE rooms ADD COLUMN sealed_count INTEGER NOT NULL DEFAULT 0')
+            if 'unit' not in columns:
+                conn.execute("ALTER TABLE rooms ADD COLUMN unit TEXT NOT NULL DEFAULT ''")
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.path, timeout=10)
@@ -98,6 +109,8 @@ class Repository:
         user: str,
         *,
         pair_limit: int = PAIR_DECISION_LIMIT,
+        pair_total_limit: int = PAIR_TOTAL_LIMIT,
+        user_limit: int = USER_DECISION_LIMIT,
         pair_window: int = PAIR_WINDOW_SECONDS,
         now: int | None = None,
     ) -> str:
@@ -105,7 +118,8 @@ class Repository:
 
         Every decided room leaks one bit about the other side's limit. To bound
         repeated probing between the same two accounts, a pair may hold only
-        `pair_limit` decided rooms per mode inside `pair_window` seconds.
+        `pair_limit` decided rooms per mode (and `pair_total_limit` across modes, so
+        switching topic does not reset the budget) inside a sliding `pair_window`.
         """
         placeholders = ','.join('?' for _ in ACTIVE_STATUSES)
         with self._lock, self._connect() as conn:
@@ -138,6 +152,23 @@ class Repository:
             ).fetchone()
             if decided is not None and int(decided['n']) >= pair_limit:
                 return 'pair_limit'
+            total = conn.execute(
+                'SELECT COUNT(*) AS n FROM rooms WHERE outcome IS NOT NULL AND created_at >= ? '
+                'AND ((a_user = ? AND b_user = ?) OR (a_user = ? AND b_user = ?))',
+                (cutoff, row.a_user, user, user, row.a_user),
+            ).fetchone()
+            if total is not None and int(total['n']) >= pair_total_limit:
+                return 'pair_total_limit'
+            # Victim-centric budget: a pair cap cannot stop one person being probed by
+            # many fresh accounts, so each account also has a cap across all counterparts.
+            for who in (row.a_user, user):
+                spent = conn.execute(
+                    'SELECT COUNT(*) AS n FROM rooms WHERE mode = ? AND outcome IS NOT NULL '
+                    'AND created_at >= ? AND (a_user = ? OR b_user = ?)',
+                    (row.mode, cutoff, who, who),
+                ).fetchone()
+                if spent is not None and int(spent['n']) >= user_limit:
+                    return 'user_limit' if who == user else 'creator_limit'
             conn.execute(
                 "UPDATE rooms SET b_user = ?, status = 'waiting_b' "
                 "WHERE id = ? AND b_user IS NULL AND status IN ('waiting_a', 'waiting_b')",
@@ -150,8 +181,9 @@ class Repository:
         conn.execute(
             """
             INSERT INTO rooms (id, sprite_name, sprite_url, mode, a_role, a_user, b_user,
-                invite_hash, room_key, status, outcome, box_file_id, created_at, expires_at, destroyed_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                invite_hash, room_key, status, outcome, box_file_id, created_at, expires_at, destroyed_at,
+                unit)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 row.id,
@@ -169,6 +201,7 @@ class Repository:
                 row.created_at,
                 row.expires_at,
                 row.destroyed_at,
+                row.unit,
             ),
         )
 
@@ -230,4 +263,5 @@ class Repository:
             expires_at=int(raw['expires_at']),
             destroyed_at=raw['destroyed_at'],
             sealed_count=int(raw['sealed_count']),
+            unit=str(raw['unit']),
         )

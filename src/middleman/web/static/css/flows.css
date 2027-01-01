@@ -295,3 +295,10 @@ a { color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
+
+.unit-section { margin: 14px 0 4px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.unit-section[hidden] { display: none; }
+.unit-row { display: flex; gap: 14px; flex-wrap: wrap; margin: 8px 0; }
+.unit-field { display: grid; gap: 4px; font-size: 12px; font-weight: 600; color: var(--body); }
+.unit-field[hidden] { display: none; }
+.unit-field select { font: inherit; font-size: 15px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); min-height: 42px; }
