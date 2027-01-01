@@ -197,6 +197,11 @@ def test_privacy_receipt_contents_and_no_secrets(local_app: LocalApp) -> None:
         assert claim in joined  # stated only as things NOT claimed
     assert 'room_key' not in text and created['invite'] not in text
     assert data['outcome'] == 'no_overlap'
+    exposure = ' '.join(data['provider_exposure']).lower()
+    # every boundary is named, including the honest limit of amount redaction
+    assert 'matched inside the room' in exposure
+    assert 'names, places and other words not removed' in exposure
+    assert 'deepgram' in exposure and 'box' in exposure and 'sprites' in exposure
 
 
 @pytest.mark.integration

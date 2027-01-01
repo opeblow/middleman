@@ -1,3 +1,5 @@
+> **Superseded in part by [FINAL-002.md](FINAL-002.md)** (MIDDLEMAN-002). The solo demo, lifecycle drawing, suggestion privacy and inference budget described below were rebuilt or tightened; test counts below are from the first review.
+
 # Independent product assessment — The Middleman
 
 Reviewer stance: principal engineer / UX director / security reviewer / hackathon judge, working on branch

@@ -13,7 +13,7 @@ Brand assets: [SVG logo](assets/middleman-logo.svg) · [SVG favicon](assets/favi
 
 Live site: https://mm-desk-catam.sprites.app
 
-**Try it alone in 60 seconds (no account, synthetic data):** `/demo` — see [docs/DEMO.md](docs/DEMO.md). Independent review: [docs/review/ASSESSMENT.md](docs/review/ASSESSMENT.md).
+**Try it alone in 60 seconds (no account, simulated, synthetic data):** `/demo` ("What are you expecting?"), see [docs/DEMO.md](docs/DEMO.md). Independent reviews: [docs/review/ASSESSMENT.md](docs/review/ASSESSMENT.md) and [docs/review/FINAL-002.md](docs/review/FINAL-002.md). Live checks still owed: [docs/review/LIVE-QUALIFICATION.md](docs/review/LIVE-QUALIFICATION.md).
 
 ## Screens
 
@@ -75,7 +75,7 @@ Each sponsor contributes one piece of the privacy-preserving flow:
 - **Fly.io Sprites** — the disposable room. `scripts/deploy_desk.py` deploys `mm-desk` through the Sprites HTTP API. `src/middleman/desk/services.py` creates a disposable `mm-room-*` Sprite, writes only the room files, and starts `middleman.room.server`. `src/middleman/room/services.py` runs the interaction and the room Sprite is destroyed after the signed answer is reported.
 - **WorkOS AuthKit** — two distinct accounts sign in to the desk. `src/middleman/adapters/workos.py` and `src/middleman/desk/routes.py` handle PKCE login, callback, and session.
 - **Deepgram** — speech-to-text and text-to-speech inside the room. `src/middleman/adapters/deepgram.py` calls the Deepgram gateway with no API key in our code.
-- **Pinecone** — condition suggestions from a fixed list. `src/middleman/adapters/pinecone.py` queries the `middleman-conditions` index; `scripts/seed_pinecone.py` seeds it.
+- **Pinecone** — optional semantic condition suggestions, **opt-in per request**. By default suggestions are matched inside the room against the fixed public list and nothing leaves it. If a person ticks "Also ask Pinecone", `src/middleman/adapters/pinecone.py` queries the `middleman-conditions` index with their words, amounts removed (names and places are **not** removed, and the page says so).
 - **Box** — receipt storage after the verdict. `src/middleman/adapters/box.py` uploads receipts to Box via the connector gateway.
 
 Limits travel browser to room only. The desk never receives, stores, or logs them.
@@ -147,9 +147,9 @@ The Middleman acts on its own inside a disposable Sprite: it **listens** to a sp
 
 ### Tested with fakes
 
-- 179 unit and integration tests pass, plus 15 browser tests in real Chrome (194 total) on the review branch (baseline at `1ffdd66`: 133).
-- mypy: no issues found in 37 source files.
-- ruff: all checks passed, 81 files formatted.
+- 230 tests pass on the review branch (213 unit and integration with fake adapters, 17 browser tests in real Chrome; baseline at `1ffdd66`: 133 unit and integration).
+- mypy: no issues found in 38 source files.
+- ruff: all checks passed.
 - The review branch additions (solo demo, lifecycle states, privacy receipt, retry-destroy, inference guard) are verified locally and with fakes only; none has been run against live Fly.io.
 - CI: latest run on master (commit `1ffdd66`) completed success.
 - Two-person flow, secrecy (amounts absent from desk DB, logs, receipt, and desk responses), 404 after destroy, phone-width checks — all with fakes/localhost.
@@ -214,7 +214,8 @@ python -m ruff format --check src tests scripts
 - No API key in any file, env var on a Sprite, log, or git.
 - Limits travel browser to room only; desk never receives, stores, or logs them.
 - Never show "destroyed" unless the Sprites API `GET /v1/sprites/{name}` returns 404. Otherwise the room shows "Destruction NOT confirmed" with a retry.
-- Amounts are stripped from text before it is sent to Pinecone; same two accounts are capped at 2 decided rooms per topic per day (each verdict leaks one bit).
+- Condition suggestions are matched inside the room; text goes to Pinecone only if the person opts in, with amounts (not names or places) removed.
+- Each verdict leaks one bit, so answered rooms are capped: the same two accounts 2 per topic and 4 in total per 24 h, and each account 4 per topic across all counterparts. A determined attacker with many willing counterparts still learns one bit per room.
 - Not claimed: end-to-end encryption, zero-knowledge, cryptographic erasure.
 
 ## Thanks

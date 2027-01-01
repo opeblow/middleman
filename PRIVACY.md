@@ -19,7 +19,7 @@ The desk clears `ROOM_KEY` from its database after verified destruction. The rec
 
 ## Repeated use
 
-Each verdict reveals one bit about the other side's limit. The desk therefore allows the same two accounts at most two decided rooms per topic per 24 hours. This bounds repeated probing; it does not stop someone using a second account.
+Each verdict reveals one bit about the other side's limit. The desk therefore allows the same two accounts at most two answered rooms per topic and four in total per sliding 24 hours, and any one account at most four answered rooms per topic whoever it compares with. This bounds repeated probing; it does not prevent it: each room still reveals a bit, and someone with many willing counterparts can spend each account's budget.
 
 ## What is not claimed
 
@@ -27,7 +27,11 @@ No end-to-end encryption (the room reads limits in plain text), no zero-knowledg
 
 ## Solo demo
 
-`/demo` uses synthetic data, runs entirely in the browser and makes no network requests with anything you type.
+`/demo` is a simulation with synthetic data. It runs entirely in the browser and makes no network requests with anything you type. Its attempt counter lives in the browser tab and is only an illustration of the server-side rule, not a security control.
+
+## Suggestions and third parties
+
+Condition suggestions are matched inside the room against a fixed public list; nothing leaves the room. If you tick "Also ask Pinecone", your typed or transcribed words are sent to Pinecone with amounts and number words removed. Names, places, employers and other words are **not** removed. Voice input always goes to Deepgram to be transcribed.
 
 ## Third parties and operators
 

@@ -168,8 +168,11 @@ Sweep runs on each desk request (non-blocking, one sweeper at a time).
 
 One verdict is one bit about the other side's limit. Repeated rooms between the same two accounts
 let a patient user binary-search it. The desk therefore allows a pair at most 2 decided rooms per
-mode per 24 h (`PAIR_DECISION_LIMIT`). This bounds, it does not prevent: a second account
-defeats it, and a single bit per room is still a bit.
+mode per 24 h (`PAIR_DECISION_LIMIT`) and 4 across all modes (`PAIR_TOTAL_LIMIT`), so changing topic does not reset
+the budget. Because a second account defeats any pair cap, each **account** is also capped at 4 decided
+rooms per mode across all counterparts (`USER_DECISION_LIMIT`), so one person cannot be probed indefinitely by
+fresh throwaway accounts. The window slides (it is not a calendar day). This bounds, it does not prevent:
+a single bit per room is still a bit, and the demo's on-page counter is an illustration, not a control.
 
 ## Data model
 
@@ -213,3 +216,19 @@ Limits never touch the desk. Receipt holds room id, mode, outcome, times — no 
 - **Desk compromise:** the Sprites token on `mm-desk` is org-wide (prefix restriction was refused
   by the API). Anyone who owns the desk can create or delete any Sprite in that Fly organisation.
   Use a dedicated organisation and revoke the token after the event.
+
+
+## The Room drawing and units (MIDDLEMAN-002)
+
+- `web/static/js/machine.js` draws the disposable computer as one SVG and is driven only by a lifecycle phase
+  (`creating`, `waiting_partner`, `sealing`, `deciding`, `destroy_pending`, `destroy_failed`, `destroyed`,
+  `closed_unused`, `failed`) plus the signed seal count and the outcome. It never receives a limit. The tombstone
+  ("Gone") is drawn only for `destroyed`/`closed_unused`, which the desk reports only after a confirmed 404.
+  A simulated room (solo demo) is hatched, dashed and stamped, and its tombstone reads "Simulated".
+  *Requested* and *pending* destruction are one observable desk state (the desk sends the DELETE and polls for the
+  404 inside one call), so the UI shows one state and does not pretend to see two. *Both sealed* and *computing*
+  are likewise one state from the desk's view. `tests/e2e/test_machine.py` pins these rules.
+- `domain/units.py` fixes a money room to a currency and period chosen by the creator (`USD/year`), stored on the
+  desk row, written to the room's config, shown to both people next to the amount field. A monthly and a yearly
+  figure can no longer be compared by accident.
+- Condition suggestions: `domain.conditions.match_conditions` matches locally; Pinecone is opt-in.

@@ -8,7 +8,7 @@ import pytest
 
 from middleman.config import Config
 from middleman.desk.repository import Repository
-from middleman.desk.services import DeskService
+from middleman.desk.services import DeskService, ServiceError
 
 from .conftest import LocalApp
 from .test_lifecycle_api import _service
@@ -60,3 +60,14 @@ def test_destroy_failed_room_is_retried_after_restart_and_stays_honest(
     assert row is not None and row.destroyed_at is None  # never claims destroyed without a 404
     assert row.status == 'destroy_failed'
     assert row.room_key != ''  # key kept: the room may still be running
+
+
+def test_invite_cannot_be_shown_after_restart(local_app: LocalApp) -> None:
+    """Invites are stored hashed only; after a restart the desk must refuse, not invent a link."""
+    svc = _service(local_app)
+    created = svc.create_room('rent', 'tenant', 'alice')
+    svc.invites[(created.id, 'alice')] = created.invite
+    assert created.id in svc.stored_invite_url(created.id, 'alice')  # works in the same process
+    fresh = _fresh_process(local_app)
+    with pytest.raises(ServiceError, match='Invite not found'):
+        fresh.stored_invite_url(created.id, 'alice')

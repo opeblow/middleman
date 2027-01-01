@@ -104,7 +104,12 @@
   }
 
   async function loadInvite() {
-    var r = await fetch('/api/rooms/' + rid + '/invite'); if (!r.ok) return;
+    var r = await fetch('/api/rooms/' + rid + '/invite');
+    if (!r.ok) {
+      // Invites are stored only as hashes, so after a desk restart the link cannot be shown again.
+      $('invite').textContent = 'The invite link can no longer be shown (the desk restarted and keeps only a hash of it). Cancel this room and make a new one.';
+      return;
+    }
     var j = await r.json(), wrap = $('invite');
     var label = document.createElement('label'); label.className = 'k'; label.textContent = 'Single-use invite link'; label.htmlFor = 'invite-url';
     var input = document.createElement('input'); input.id = 'invite-url'; input.readOnly = true; input.value = j.invite_url;
