@@ -15,9 +15,11 @@ from .services import RoomConfig, RoomService
 from .state import StateStore
 
 
-def http_verdict_sender(desk_url: str, room_key: bytes) -> Callable[[bytes, str], None]:
+def http_verdict_sender(
+    desk_url: str, room_key: bytes, path: str = '/api/verdict'
+) -> Callable[[bytes, str], None]:
     def send(body: bytes, signature: str) -> None:
-        url = f'{desk_url.rstrip("/")}/api/verdict'
+        url = f'{desk_url.rstrip("/")}{path}'
         req = urllib.request.Request(
             url,
             data=body,
@@ -36,8 +38,11 @@ def build_service(
     pinecone: PineconeAdapter,
     send_verdict: Callable[[bytes, str], None],
     state_path: str = 'state.json',
+    send_progress: Callable[[bytes, str], None] | None = None,
 ) -> RoomService:
-    return RoomService(config, StateStore(state_path), deepgram, pinecone, send_verdict)
+    return RoomService(
+        config, StateStore(state_path), deepgram, pinecone, send_verdict, send_progress
+    )
 
 
 def load_config() -> RoomConfig:
@@ -74,6 +79,7 @@ def main() -> None:
         ),
         http_verdict_sender(desk_url, config.room_key),
         os.environ.get('STATE_PATH', str(Path(__file__).with_name('state.json'))),
+        http_verdict_sender(desk_url, config.room_key, '/api/progress'),
     )
     # If both seals were persisted before a room process restart, resume the
     # signed verdict report instead of leaving the room idle until expiry.

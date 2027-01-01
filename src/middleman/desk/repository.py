@@ -3,9 +3,12 @@ from __future__ import annotations
 import hmac
 import sqlite3
 import threading
+import time
 from dataclasses import dataclass
 
 ACTIVE_STATUSES = ('creating', 'waiting_a', 'waiting_b', 'deciding', 'destroying')
+PAIR_DECISION_LIMIT = 2
+PAIR_WINDOW_SECONDS = 24 * 60 * 60
 
 
 @dataclass
@@ -25,6 +28,7 @@ class RoomRow:
     created_at: int
     expires_at: int
     destroyed_at: int | None
+    sealed_count: int = 0
 
 
 class Repository:
@@ -53,6 +57,9 @@ class Repository:
                 )
                 """
             )
+            columns = {r['name'] for r in conn.execute('PRAGMA table_info(rooms)')}
+            if 'sealed_count' not in columns:
+                conn.execute('ALTER TABLE rooms ADD COLUMN sealed_count INTEGER NOT NULL DEFAULT 0')
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.path, timeout=10)
@@ -84,8 +91,22 @@ class Repository:
             self._insert(conn, row)
             return None
 
-    def claim_join(self, room_id: str, invite_hash: str, user: str) -> str:
-        """Validate and claim B's slot in one serialized SQLite transaction."""
+    def claim_join(
+        self,
+        room_id: str,
+        invite_hash: str,
+        user: str,
+        *,
+        pair_limit: int = PAIR_DECISION_LIMIT,
+        pair_window: int = PAIR_WINDOW_SECONDS,
+        now: int | None = None,
+    ) -> str:
+        """Validate and claim B's slot in one serialized SQLite transaction.
+
+        Every decided room leaks one bit about the other side's limit. To bound
+        repeated probing between the same two accounts, a pair may hold only
+        `pair_limit` decided rooms per mode inside `pair_window` seconds.
+        """
         placeholders = ','.join('?' for _ in ACTIVE_STATUSES)
         with self._lock, self._connect() as conn:
             conn.execute('BEGIN IMMEDIATE')
@@ -109,6 +130,14 @@ class Repository:
             ).fetchone()
             if active_elsewhere is not None:
                 return 'active_user'
+            cutoff = (int(time.time()) if now is None else now) - pair_window
+            decided = conn.execute(
+                'SELECT COUNT(*) AS n FROM rooms WHERE mode = ? AND outcome IS NOT NULL '
+                'AND created_at >= ? AND ((a_user = ? AND b_user = ?) OR (a_user = ? AND b_user = ?))',
+                (row.mode, cutoff, row.a_user, user, user, row.a_user),
+            ).fetchone()
+            if decided is not None and int(decided['n']) >= pair_limit:
+                return 'pair_limit'
             conn.execute(
                 "UPDATE rooms SET b_user = ?, status = 'waiting_b' "
                 "WHERE id = ? AND b_user IS NULL AND status IN ('waiting_a', 'waiting_b')",
@@ -165,6 +194,7 @@ class Repository:
             'outcome',
             'box_file_id',
             'destroyed_at',
+            'sealed_count',
         }
         unknown = set(fields) - allowed
         if unknown:
@@ -199,4 +229,5 @@ class Repository:
             created_at=int(raw['created_at']),
             expires_at=int(raw['expires_at']),
             destroyed_at=raw['destroyed_at'],
+            sealed_count=int(raw['sealed_count']),
         )

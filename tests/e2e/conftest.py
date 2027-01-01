@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import threading
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -53,3 +54,9 @@ def local_app(tmp_path: Path) -> Iterator[LocalApp]:
         room_server.shutdown()
         desk_server.server_close()
         room_server.server_close()
+
+
+def launch_browser(pw):  # type: ignore[no-untyped-def]
+    """Chromium by default; set MM_BROWSER_CHANNEL=chrome to use an installed Google Chrome."""
+    channel = os.environ.get('MM_BROWSER_CHANNEL') or None
+    return pw.chromium.launch(channel=channel)

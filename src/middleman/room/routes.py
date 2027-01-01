@@ -23,6 +23,7 @@ from .services import RoomError, RoomService
 _ENTRY_HTML = """<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>The Middleman - Enter your limit</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230C0D10'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23C8A95C'/%3E%3C/svg%3E">
 <style>
 :root{--bg:#F6F7F9;--ink:#0C0D10;--body:#4D5158;--muted:#8C9097;--line:#DCDEE3;--gold:#C8A95C}
 *{box-sizing:border-box}body{margin:0;min-width:320px;min-height:100vh;background:var(--bg);color:var(--ink);font:16px Inter,system-ui,sans-serif;padding:0 clamp(22px,6.7vw,112px);overflow-x:hidden}

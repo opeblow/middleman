@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from middleman.adapters.factory import AdapterBundle
 from middleman.config import Config
 from middleman.domain.conditions import MODES
+from middleman.domain.lifecycle import LifecycleInput, phase_of, stages_of
 from middleman.security.signatures import invite_hash, verify_body
 from middleman.security.tickets import make_ticket
 
@@ -137,7 +138,11 @@ class DeskService:
             except Exception:
                 pass
             self.repo.update(room_id, status='failed', room_key='')
-            raise
+            raise ServiceError(
+                503,
+                'We could not make a room right now. Nothing was created and no limit was '
+                'stored. Please try again in a minute.',
+            ) from exc
 
     def _reserve_create_attempt(self, user: str) -> None:
         now = time.monotonic()
@@ -188,13 +193,98 @@ class DeskService:
 
     def status(self, room_id: str, user: str) -> dict[str, object]:
         row = self.require_party(room_id, user)
-        result: dict[str, object] = {'status': row.status, 'mode': row.mode}
+        state = LifecycleInput(
+            status=row.status,
+            has_partner=row.b_user is not None,
+            sealed_count=row.sealed_count,
+            outcome=row.outcome,
+            destroyed=row.destroyed_at is not None,
+        )
+        result: dict[str, object] = {
+            'status': row.status,
+            'mode': row.mode,
+            'phase': phase_of(state),
+            'stages': stages_of(state),
+            'sealed_count': min(row.sealed_count, 2),
+            'is_creator': user == row.a_user,
+            'expires_at': row.expires_at,
+        }
         if row.outcome is not None:
             result['outcome'] = row.outcome
         if row.destroyed_at is not None:
             result['destroyed_at'] = row.destroyed_at
             result['destroyed'] = True
         return result
+
+    def progress(self, room_id: str, sealed: int, signature: str, raw_body: bytes) -> None:
+        """Signed seal counter from the room: a number 1..2, never a limit."""
+        row = self.repo.get(room_id)
+        if row is None or row.destroyed_at is not None or not row.room_key:
+            return  # nothing useful to report; reveal nothing either way
+        if not verify_body(raw_body, signature, self._key(row)):
+            raise ServiceError(401, 'Bad signature')
+        if sealed not in (1, 2):
+            raise ServiceError(400, 'Bad count')
+        if sealed > row.sealed_count:  # monotonic, so replays are harmless
+            self.repo.update(room_id, sealed_count=sealed)
+
+    def retry_destroy(self, room_id: str, user: str) -> dict[str, object]:
+        """Let a party re-run the destroy-and-verify step when it has not been confirmed."""
+        row = self.require_party(room_id, user)
+        if row.destroyed_at is not None:
+            return {'destroyed': True}
+        if row.outcome is None and row.status != 'destroy_failed':
+            raise ServiceError(409, 'Nothing to retry: this room is still active.')
+        return {'destroyed': self.destroy_room(room_id)}
+
+    def privacy_receipt(self, room_id: str, user: str) -> dict[str, object]:
+        """What this room revealed, what it did not, and what is NOT claimed."""
+        row = self.require_party(room_id, user)
+        state = LifecycleInput(
+            status=row.status,
+            has_partner=row.b_user is not None,
+            sealed_count=row.sealed_count,
+            outcome=row.outcome,
+            destroyed=row.destroyed_at is not None,
+        )
+        phase = phase_of(state)
+        destruction = {
+            'destroyed': 'confirmed',
+            'closed_unused': 'confirmed',
+            'destroy_failed': 'failed',
+        }.get(phase, 'pending' if row.outcome is not None else 'not_started')
+        return {
+            'room': row.id,
+            'mode': row.mode,
+            'phase': phase,
+            'outcome': row.outcome,
+            'created_at': row.created_at,
+            'destruction': {
+                'state': destruction,
+                'confirmed_at': row.destroyed_at,
+                'meaning': 'Confirmed means the Sprites API answered 404 for the room. '
+                'It is not a forensic wipe of the underlying storage.',
+            },
+            'revealed': ['The single verdict shown to both people', 'Mode and timestamps'],
+            'never_sent_to_desk': [
+                'Either private limit',
+                'Selected conditions',
+                'Typed text or audio',
+            ],
+            'provider_exposure': [
+                'Fly.io Sprites hosts the room while it runs and can operate on its disk.',
+                'If you used your voice, Deepgram received that audio to transcribe it.',
+                'Condition suggestions send only your words with numbers removed to Pinecone.',
+                'Box stores the receipt text: room id, mode, outcome, timestamps.',
+            ],
+            'not_claimed': [
+                'Not end-to-end encrypted: the room process reads limits in plain text.',
+                'Not zero-knowledge: the desk operator ships the room code and holds its key.',
+                'Not cryptographic erasure: limits sit unencrypted on the room disk until it is destroyed.',
+                'One answer still leaks one bit: repeated rooms between the same two '
+                'accounts are capped at two per topic per day.',
+            ],
+        }
 
     def ticket_url(self, room_id: str, user: str) -> str:
         row = self.require_party(room_id, user)
@@ -228,10 +318,16 @@ class DeskService:
         errors = {
             'missing': (404, 'Room not found'),
             'creator': (403, 'B must be a different account'),
-            'bad_invite': (403, 'Invalid invite'),
-            'closed': (409, 'Room is closed'),
-            'occupied': (403, 'Room already joined'),
+            'bad_invite': (403, 'This invitation link is not valid. Ask for a fresh one.'),
+            'closed': (409, 'This invitation has expired or the room is already closed.'),
+            'occupied': (403, 'Someone else already used this single-use invitation.'),
             'active_user': (409, 'You already have an active room.'),
+            'pair_limit': (
+                429,
+                'You two have already compared this topic twice today. '
+                'Each answer reveals a little about the other limit, so further '
+                'rooms between the same accounts are paused for 24 hours.',
+            ),
         }
         if claim in errors:
             status, message = errors[claim]
@@ -248,13 +344,11 @@ class DeskService:
         row = self.repo.get(room_id)
         if row is None:
             raise ServiceError(404, 'Room not found')
-        # Once a room is confirmed destroyed its signing key is erased. A
-        # matching callback replay is a harmless no-op; a different result is
-        # rejected, so callback delivery remains idempotent after cleanup.
+        # Once a room is confirmed destroyed its signing key is erased, so a late
+        # callback cannot be authenticated. It is ignored with the same answer
+        # whatever it claims, so it cannot be used to probe the outcome.
         if row.destroyed_at is not None:
-            if row.outcome == outcome:
-                return
-            raise ServiceError(409, 'Conflicting verdict callback')
+            return  # the key is gone: answer everyone identically, never confirm an outcome
         if not row.room_key:
             raise ServiceError(404, 'Room not found')
         if not verify_body(raw_body, signature, self._key(row)):

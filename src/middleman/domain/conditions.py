@@ -48,7 +48,7 @@ _RENT = (
     _c('furnished', 'Furnished', 'furnished', 'unfurnished', 'furniture'),
     _c('serviced', 'Serviced apartment', 'serviced', 'service charge', 'maintenance fee'),
     _c('lease-length', 'Lease length', 'one year lease', 'two years', '12 months', '24 months'),
-    _c(' toilets', 'Bathrooms', 'toilet', 'bathroom', 'ensuite', 'wc'),
+    _c('bathrooms', 'Bathrooms', 'toilet', 'bathroom', 'ensuite', 'wc'),
     _c('security', 'Estate security', 'security', 'guard', 'gated estate'),
     _c('internet', 'Internet', 'internet', 'fibre', 'wifi', 'broadband'),
     _c('storey', 'Floor level', 'ground floor', 'first floor', 'top floor', 'lift'),

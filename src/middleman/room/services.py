@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from middleman.adapters.base import DeepgramAdapter, PineconeAdapter
 from middleman.domain.amounts import AmountError, parse_amount
 from middleman.domain.conditions import MODES, condition_ids, conditions_for, suggest_conditions
+from middleman.domain.redaction import redact_amounts
 from middleman.domain.rules import (
     Mode,
     MoneyOffer,
@@ -54,7 +55,9 @@ class RoomService:
         deepgram: DeepgramAdapter,
         pinecone: PineconeAdapter,
         send_verdict: Callable[[bytes, str], None],
+        send_progress: Callable[[bytes, str], None] | None = None,
     ) -> None:
+        self.send_progress = send_progress
         self.config = config
         self.store = store
         self.deepgram = deepgram
@@ -94,7 +97,8 @@ class RoomService:
 
     def _suggest(self, mode: Mode, text: str) -> list[str]:
         try:
-            matches = self.pinecone.suggest(mode, text)
+            # Never send the limit itself to a third-party provider.
+            matches = self.pinecone.suggest(mode, redact_amounts(text))
             return suggest_conditions(mode, matches)[:MAX_CONDITIONS]
         except Exception:
             _log.warning('Pinecone suggestions unavailable; using full condition list')
@@ -180,8 +184,22 @@ class RoomService:
             slot.sealed = True
             state.used_nonces.append(ticket.nonce)
             self.store.save(state)
+            sealed_count = int(state.a.sealed) + int(state.b.sealed)
 
+        self._report_progress(sealed_count)
         return {'sealed': True}
+
+    def _report_progress(self, sealed_count: int) -> None:
+        """Tell the desk how many sides have sealed. A number only, signed; best effort."""
+        if self.send_progress is None:
+            return
+        body = json.dumps(
+            {'room': self.config.room_id, 'sealed': sealed_count}, separators=(',', ':')
+        ).encode('utf-8')
+        try:
+            self.send_progress(body, sign_body(body, self.config.room_key))
+        except Exception:
+            _log.warning('progress report failed; desk will show the last known count')
 
     def report_if_ready(self) -> None:
         with self._lock:

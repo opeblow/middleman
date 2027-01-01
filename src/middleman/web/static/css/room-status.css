@@ -1,0 +1,27 @@
+.room-body { position: relative; min-height: 100vh; overflow-x: hidden; padding: 27px clamp(20px, 5vw, 72px) 60px; }
+.room-top { width: min(100%, 1296px); margin: 0 auto; min-height: 46px; display: flex; align-items: center; position: relative; z-index: 2; }
+.room-status { position: relative; z-index: 1; width: min(100%, 1296px); margin: 0 auto; padding-top: clamp(24px, 7vh, 72px); }
+.room-status > * { max-width: 620px; }
+.room-status h1 { font: 600 clamp(44px, 6vw, 72px)/.99 'Inter Display', Inter, sans-serif; letter-spacing: -.06em; margin: 12px 0 18px; }
+.room-status h1 .m { color: var(--muted); }
+.room-status .k { color: var(--muted); font-size: 13px; letter-spacing: .1em; text-transform: uppercase; font-weight: 700; margin: 0; }
+.room-status p { color: var(--body); line-height: 1.6; }
+.status-art { position: absolute; right: 3vw; top: 13vh; width: min(42vw, 520px); aspect-ratio: 1; opacity: .8; pointer-events: none; }
+.status-art img { width: 100%; height: 100%; object-fit: contain; }
+.pill { display: inline-flex; align-items: center; background: var(--ink); color: #fff; border: 1px solid var(--ink); border-radius: 99px; padding: 14px 26px; font-weight: 600; text-decoration: none; min-height: 48px; cursor: pointer; margin: 0 6px 8px 0; }
+.pill[hidden] { display: none; }
+.pill.quiet { background: #fff; color: var(--ink); border-color: var(--line); }
+.pill:disabled { opacity: .5; cursor: default; }
+#invite { margin: 10px 0; } #invite input { font: inherit; padding: 12px; border: 1px solid var(--line); border-radius: 10px; width: min(480px, 100%); min-width: 0; }
+.banner { border-radius: 14px; padding: 14px 16px; margin: 0 0 16px; font-size: 14px; line-height: 1.5; background: var(--gold-wash); border: 1px solid #E2D2A5; color: #4B3608; }
+.banner.bad { background: #FBEDEB; border-color: #E9B7B1; color: #7A231B; }
+.banner[hidden] { display: none; }
+.life { margin-top: 30px; background: rgba(255,255,255,.86); border: 1px solid var(--line); border-radius: 22px; padding: 22px 24px; box-shadow: var(--shadow); }
+.life .k { margin-bottom: 16px; }
+.tools { margin-top: 18px; } .tools[hidden], .privacy[hidden] { display: none; }
+.privacy { margin-top: 22px; background: #fff; border: 1px solid var(--line); border-radius: 22px; padding: 22px 24px; }
+.privacy h2 { font: 600 26px/1.1 'Inter Display', Inter, sans-serif; letter-spacing: -.04em; margin: 0 0 8px; }
+.privacy h3 { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--kicker); margin: 18px 0 6px; }
+.privacy ul { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.55; color: var(--body); } .privacy li { margin-bottom: 5px; }
+.help { font-size: 14px; }
+@media (max-width: 900px) { .status-art { top: 70px; right: 0; width: 60vw; opacity: .16; } .room-status { padding-top: 24px; } .life, .privacy { padding: 18px; } }

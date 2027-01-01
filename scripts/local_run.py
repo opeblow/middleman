@@ -60,12 +60,20 @@ class LocalSpritesAdapter(FakeSpritesAdapter):
             outcome = json.loads(body)['outcome']
             self.desk_service.verdict(config.room_id, str(outcome), signature, body)
 
+        def send_progress(body: bytes, signature: str) -> None:
+            if self.desk_service is None:
+                raise RuntimeError('desk service not attached')
+            self.desk_service.progress(
+                config.room_id, int(json.loads(body)['sealed']), signature, body
+            )
+
         self.room_services[name] = RoomService(
             config,
             StateStore(str(self.state_dir / f'{name}.json')),
             self.bundle.deepgram,
             self.bundle.pinecone,
             send_verdict,
+            send_progress,
         )
 
 
