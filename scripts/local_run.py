@@ -16,6 +16,7 @@ from middleman.adapters.fakes import FakeSpritesAdapter  # noqa: E402
 from middleman.config import Config  # noqa: E402
 from middleman.desk.server import build_context, make_server  # noqa: E402
 from middleman.desk.services import DeskService  # noqa: E402
+from middleman.desk.steward import Steward  # noqa: E402
 from middleman.room.routes import make_handler  # noqa: E402
 from middleman.room.services import RoomConfig, RoomService  # noqa: E402
 from middleman.room.state import StateStore  # noqa: E402
@@ -100,6 +101,7 @@ def main() -> None:
     )
     room_server = ThreadingHTTPServer(('127.0.0.1', room_port), room_handler)
     print(f'Local desk: {config.desk_url}  Local rooms: {config.room_base_url} (FAKE adapters)')
+    Steward(ctx.service, interval_seconds=5).start()
     threading.Thread(target=desk_server.serve_forever, daemon=True).start()
     try:
         room_server.serve_forever()

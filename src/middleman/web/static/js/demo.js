@@ -56,12 +56,13 @@
     var amount = readInput(); if (amount === null) return;
     var e = EMPLOYERS[state.employer];
     scene('scene-told');
-    var heard = 'You said ' + money(amount) + '. Jordan’s budget was ' + money(e.max) + '.';
     var gap = e.max - amount;
-    $('told-title').textContent = gap > 0 ? 'Jordan offers exactly ' + money(amount) + '.' : 'Jordan says that is above budget.';
+    $('told-title').textContent = gap > 0
+      ? 'Make-believe: Jordan offers exactly ' + money(amount) + '.'
+      : 'Make-believe: Jordan says that is above budget.';
     $('told-body').textContent = gap > 0
-      ? heard + ' You left ' + money(gap) + ' a year on the table, and you will never know it.'
-      : heard + ' Now Jordan knows your floor and you still do not know the budget.';
+      ? 'Assumption: once Jordan hears your floor, Jordan offers no more than it. In this simulation Jordan’s budget was ' + money(e.max) + ', so ' + money(gap) + ' a year would go unspent. Invented numbers, invented recruiter.'
+      : 'Assumption: Jordan’s simulated budget is below your number. Now Jordan knows your floor, and you still do not know the budget.';
     $('told-title').focus();
   }
 
@@ -105,7 +106,7 @@
     $('led-revealed').textContent = yes ? 'You overlap.' : 'No overlap.';
     $('led-private').textContent = 'Your ' + money(amount) + (needRemote ? ' and your need to work remotely' : '') + ', and Jordan’s budget. Neither reached the other person, or any server.';
     $('led-demo').textContent = 'Shown here only because Jordan is synthetic: Northwind’s sealed budget was ' + money(e.max) + (e.cond.length ? ' and it refuses remote work' : '') +
-      '. In a real room nobody ever sees the other side’s number.' + (yes && e.max - amount > 0 ? ' If you had just said ' + money(amount) + ', you would have left ' + money(e.max - amount) + ' on the table.' : '');
+      '. In a real room nobody ever sees the other side’s number, and “you overlap” is not an offer: it only means there is room to talk.';
     MMLifecycle.render($('lifecycle'), lifecycleFrames(), { simulated: true });
     $('verdict-title').focus();
   }

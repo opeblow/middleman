@@ -109,7 +109,9 @@ def test_reduced_motion_uses_png_still(local_app: LocalApp) -> None:
         browser = launch_browser(pw)
         page = browser.new_page(reduced_motion='reduce')
         page.goto(local_app.desk_url + '/')
-        expect(page.locator('#hero-image')).to_have_attribute('src', '/static/assets/hero.png')
+        expect(page.locator('.step-card img').first).to_have_attribute(
+            'src', '/static/assets/speak.png'
+        )
         browser.close()
 
 

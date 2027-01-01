@@ -4,11 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#F6F7F9">
-  <meta name="description" content="A private go-between for two people to find out whether their limits overlap without sharing the limits themselves.">
-  <title>The Middleman — Two secrets in, one answer out</title>
+  <meta name="description" content="Two people seal a private limit into a disposable computer built for one question. It answers only: do you overlap? Then it is deleted.">
+  <title>The Middleman · Say your number without saying it</title>
   <link rel="icon" type="image/svg+xml" href="/static/assets/favicon.svg">
   <link rel="stylesheet" href="/static/css/tokens.css">
   <link rel="stylesheet" href="/static/css/landing.css">
+  <link rel="stylesheet" href="/static/css/machine.css">
 </head>
 <body>
   <header class="site-header">
@@ -24,24 +25,22 @@
   <main>
     <section class="landing-hero" id="top" aria-labelledby="hero-title">
       <div class="hero-copy">
-        <p class="eyebrow">A PRIVATE GO-BETWEEN FOR TWO PEOPLE</p>
-        <h1 id="hero-title">Two secrets in.<br>One answer out.<br><em>No peeking across.</em></h1>
-        <p class="hero-description">Tell it your limit for rent, a price or a salary. They do the same. You only learn if you overlap.</p>
+        <p class="eyebrow">Two secrets in. One answer out.</p>
+        <h1 id="hero-title">Say your number<br><em>without saying it.</em></h1>
+        <p class="hero-description">Two people each seal a private limit into a computer built for one question. It answers only <strong>do you overlap?</strong>, then it is deleted. Try it with a recruiter’s most expensive question.</p>
         <div class="hero-actions">
-          <a class="hero-cta" href="/create">Start a secret <span aria-hidden="true">→</span></a>
-          <a class="hero-ghost" href="/demo">What are you expecting? Try it · 60 s, no account</a>
+          <a class="hero-cta" href="/demo">Try it in 60 seconds <span aria-hidden="true">→</span></a>
+          <a class="hero-ghost" href="/create">Start a real room · two accounts</a>
         </div>
-        <p class="hero-note"><span aria-hidden="true">✳</span> Your number goes straight to the temporary room.</p>
+        <p class="hero-note"><span aria-hidden="true">✳</span> The try-it demo is simulated, needs no account and sends nothing anywhere.</p>
       </div>
-      <div class="hero-art" aria-hidden="true">
-        <span class="hero-shadow"></span>
-        <img id="hero-image" src="/static/assets/hero.webp" data-still="/static/assets/hero.png" alt="">
-      </div>
-      <div class="hero-footer" aria-label="At a glance">
-        <div><span>Your limit</span><strong>Sealed in private</strong></div>
-        <div><span>Their limit</span><strong>Never shown to you</strong></div>
-        <div><span>Built for</span><strong>One shared answer</strong></div>
-      </div>
+      <div class="hero-art" aria-hidden="true"><div id="hero-room"></div></div>
+      <ol class="life-strip" aria-label="The life of one room">
+        <li data-step="born"><span>01 · Born</span><strong>Built for one question</strong></li>
+        <li data-step="sealed"><span>02 · Sealed</span><strong>Each limit stays private</strong></li>
+        <li data-step="answered"><span>03 · Answered</span><strong>Only: do you overlap?</strong></li>
+        <li data-step="gone"><span>04 · Gone</span><strong>Deleted, then verified</strong></li>
+      </ol>
     </section>
 
     <section class="info-section how-section" id="how-it-works" aria-labelledby="how-title">
@@ -122,6 +121,8 @@
     <p>Built around one simple idea: the answer can be shared while the limits stay private.</p>
     <div><a href="#how-it-works">How it works</a><a href="#privacy">Privacy</a><a href="#mistletoe-mode">Mistletoe mode</a></div>
   </footer>
+  <script src="/static/js/machine.js"></script>
+  <script src="/static/js/hero-loop.js"></script>
   <script src="/static/js/app.js"></script>
   <script src="/static/js/motion.js"></script>
 </body>

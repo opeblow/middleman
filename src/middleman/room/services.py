@@ -209,7 +209,7 @@ class RoomService:
             sealed_count = int(state.a.sealed) + int(state.b.sealed)
 
         self._report_progress(sealed_count)
-        return {'sealed': True}
+        return {'sealed': True, 'sealed_count': sealed_count}
 
     def _report_progress(self, sealed_count: int) -> None:
         """Tell the desk how many sides have sealed. A number only, signed; best effort."""

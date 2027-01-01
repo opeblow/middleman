@@ -59,7 +59,18 @@
     show('privacy', true);
   }
 
+  function renderJournal(d) {
+    var ol = $('journal'); ol.replaceChildren();
+    (d.journal || []).forEach(function (e) {
+      var li = document.createElement('li');
+      var t = document.createElement('time'); t.textContent = new Date(e.ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      li.append(t, ' ', e.text); ol.appendChild(li);
+    });
+    $('journal-meta').textContent = d.steward_checked_at ? '· last check ' + Math.max(0, Math.floor(Date.now() / 1000) - d.steward_checked_at) + ' s ago' : '';
+  }
+
   function render(d) {
+    renderJournal(d);
     var phase = d.phase;
     $('lifecycle').setAttribute('aria-label', 'Room lifecycle');
     MMLifecycle.render($('lifecycle'), d.stages);

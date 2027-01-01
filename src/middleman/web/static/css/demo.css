@@ -54,3 +54,6 @@
   .quiet-button { width: 100%; justify-content: center; }
 }
 @media (prefers-reduced-motion: reduce) { .hold-ring { transition: none; } }
+
+.hypothetical { padding: 18px 20px; border: 2px dashed var(--ink); border-radius: 18px; background: repeating-linear-gradient(135deg, #fff, #fff 10px, #F4F1E6 10px, #F4F1E6 20px); max-width: 620px; }
+.hypothetical .scene-title { font-size: clamp(30px, 3.6vw, 46px); }

@@ -77,7 +77,7 @@ def test_a_sealed_nonce_cannot_be_replayed_and_progress_failure_is_not_fatal(
 
     svc.send_progress = down
     token = _ticket('tenant', 'alice')
-    assert svc.seal(token, 2000, None, []) == {'sealed': True}  # desk outage does not lose a seal
+    assert svc.seal(token, 2000, None, []) == {'sealed': True, 'sealed_count': 1}  # desk outage does not lose a seal
     with pytest.raises(RoomError) as err:
         svc.seal(token, 1, None, [])
     assert err.value.status == 409

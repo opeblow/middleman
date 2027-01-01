@@ -11,6 +11,7 @@ from middleman.adapters.factory import AdapterBundle
 from middleman.config import Config
 from middleman.domain.conditions import MODES
 from middleman.domain.lifecycle import LifecycleInput, phase_of, stages_of
+from middleman.domain.steward import RoomFacts, backoff_seconds, describe_event, next_action
 from middleman.domain.units import describe_unit, make_unit
 from middleman.security.signatures import invite_hash, verify_body
 from middleman.security.tickets import make_ticket
@@ -24,7 +25,6 @@ CREATE_WINDOW_SECONDS = 60
 VALID_OUTCOMES = frozenset({'overlap', 'no_overlap', 'mutual', 'not_this_time'})
 DESTROY_CONFIRM_TIMEOUT_SECONDS = 30
 DESTROY_CONFIRM_POLL_SECONDS = 1
-DESTROY_RETRY_SECONDS = 20  # the sweeper retries a stuck room at most this often
 _log = logging.getLogger(__name__)
 
 
@@ -55,7 +55,13 @@ class DeskService:
         self._sweep_lock = threading.Lock()
         self._destroy_lock = threading.Lock()
         self._destroying: set[str] = set()
-        self._last_destroy_attempt: dict[str, float] = {}
+        self.last_sweep_at: int | None = None
+
+    def _event(self, room_id: str, kind: str, detail: str = '') -> None:
+        try:
+            self.repo.add_event(room_id, kind, detail)
+        except Exception:  # the journal must never break the room
+            _log.warning('journal write failed kind=%s', kind)
 
     def _key(self, row: RoomRow) -> bytes:
         return bytes.fromhex(row.room_key)
@@ -143,6 +149,7 @@ class DeskService:
                 8080,
             )
             self.repo.update(room_id, sprite_url=url, status='waiting_a')
+            self._event(room_id, 'room_created')
             return CreatedRoom(room_id, url, 'waiting_a', invite)
         except Exception as exc:
             _log.warning(
@@ -160,6 +167,7 @@ class DeskService:
             except Exception:
                 cleaned = False
             self.repo.update(room_id, status='failed' if cleaned else 'destroy_failed', room_key='')
+            self._event(room_id, 'creation_failed')
             raise ServiceError(
                 503,
                 'We could not make a room right now. No limit was stored. If a half-built '
@@ -241,6 +249,11 @@ class DeskService:
             'is_creator': user == row.a_user,
             'expires_at': row.expires_at,
             'ttl_seconds': EXPIRY_SECONDS,
+            'journal': [
+                {'ts': ts, 'text': describe_event(kind, detail)}
+                for ts, kind, detail in self.repo.events(row.id)
+            ],
+            'steward_checked_at': self.last_sweep_at,
             'now': int(time.time()),
         }
         if row.outcome is not None:
@@ -261,6 +274,7 @@ class DeskService:
             raise ServiceError(400, 'Bad count')
         if sealed > row.sealed_count:  # monotonic, so replays are harmless
             self.repo.update(room_id, sealed_count=sealed)
+            self._event(room_id, 'sealed', str(sealed))
 
     def retry_destroy(self, room_id: str, user: str) -> dict[str, object]:
         """Let a party re-run the destroy-and-verify step when it has not been confirmed."""
@@ -388,6 +402,7 @@ class DeskService:
             raise ServiceError(404, 'Room not found')
         roles = MODES[row.mode].roles  # type: ignore[index]
         b_role = roles[1] if row.a_role == roles[0] else roles[0]
+        self._event(room_id, 'room_joined')
         ticket = make_ticket(room_id, b_role, user, self._key(row))
         return f'{row.sprite_url}?t={ticket}'
 
@@ -413,6 +428,7 @@ class DeskService:
             self.destroy_room(room_id)
             return
         self.repo.update(room_id, outcome=outcome, status='deciding')
+        self._event(room_id, 'verdict')
         self._try_upload_receipt(room_id)
         self.destroy_room(room_id)
 
@@ -478,7 +494,6 @@ class DeskService:
             if room_id in self._destroying:
                 return False
             self._destroying.add(room_id)
-            self._last_destroy_attempt[room_id] = time.monotonic()
         try:
             return self._destroy_and_verify(room_id)
         finally:
@@ -492,6 +507,7 @@ class DeskService:
         try:
             try:
                 self.adapters.sprites.destroy_room(row.sprite_name)
+                self._event(room_id, 'delete_sent')
             except Exception as exc:
                 _log.warning(
                     'destroy request failed room=%s sprite=%s status=%s',
@@ -506,6 +522,7 @@ class DeskService:
                     self.repo.update(
                         room_id, status='done', destroyed_at=int(time.time()), room_key=''
                     )
+                    self._event(room_id, 'verify_404')
                     _log.info('destroy confirmed room=%s sprite=%s', room_id, row.sprite_name)
                     return True
                 if time.monotonic() >= deadline:
@@ -520,30 +537,37 @@ class DeskService:
                 getattr(exc, 'args', ('unknown',))[0],
             )
         self.repo.update(room_id, status='destroy_failed')
+        failures, _ = self.repo.failure_info(room_id)
+        self._event(room_id, 'verify_failed', f'Will retry in {backoff_seconds(failures + 1)} s.')
         return False
 
     def sweep(self) -> None:
-        """Expire and clean up rooms. One sweeper at a time; stuck rooms are retried calmly."""
+        """One pass of the steward. One at a time; every decision comes from the pure rule."""
         if not self._sweep_lock.acquire(blocking=False):
             return
         try:
             now = int(time.time())
+            self.last_sweep_at = now
             for row in self.repo.all():
-                if row.destroyed_at is not None or row.status == 'failed':
-                    continue
-                expired = (
-                    row.status in ('waiting_a', 'waiting_b', 'deciding') and now >= row.expires_at
+                failures, last_failure = self.repo.failure_info(row.id)
+                action = next_action(
+                    RoomFacts(
+                        status=row.status,
+                        has_outcome=row.outcome is not None,
+                        created_at=row.created_at,
+                        expires_at=row.expires_at,
+                        destroyed=row.destroyed_at is not None,
+                        failures=failures,
+                        last_failure_at=last_failure,
+                    ),
+                    now,
                 )
-                stale_create = row.status == 'creating' and now > row.created_at + 600
-                if not (expired or stale_create or row.status in ('destroy_failed', 'deciding')):
+                if action == 'none':
                     continue
-                last = self._last_destroy_attempt.get(row.id)
-                if (
-                    last is not None
-                    and time.monotonic() - last < DESTROY_RETRY_SECONDS
-                    and row.status == 'destroy_failed'
-                ):
-                    continue
+                if action == 'expire':
+                    self._event(row.id, 'expired')
+                elif action == 'clean_orphan':
+                    self._event(row.id, 'orphan_cleaned')
                 if row.outcome is not None and row.box_file_id is None:
                     self._try_upload_receipt(row.id)
                 self.destroy_room(row.id)
@@ -556,5 +580,6 @@ class DeskService:
             raise ServiceError(404, 'Room not found')
         if row.a_user != user:
             raise ServiceError(403, 'Only the creator can cancel')
+        self._event(room_id, 'cancelled')
         if not self.destroy_room(room_id):
             raise ServiceError(502, 'Room deletion is not yet verified. Try again later.')

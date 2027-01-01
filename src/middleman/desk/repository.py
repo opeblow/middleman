@@ -66,6 +66,12 @@ class Repository:
                 )
                 """
             )
+            conn.execute(
+                'CREATE TABLE IF NOT EXISTS journal (id INTEGER PRIMARY KEY AUTOINCREMENT, '
+                'room_id TEXT NOT NULL, ts INTEGER NOT NULL, kind TEXT NOT NULL, '
+                "detail TEXT NOT NULL DEFAULT '')"
+            )
+            conn.execute('CREATE INDEX IF NOT EXISTS journal_room ON journal (room_id, id)')
             columns = {r['name'] for r in conn.execute('PRAGMA table_info(rooms)')}
             if 'sealed_count' not in columns:
                 conn.execute('ALTER TABLE rooms ADD COLUMN sealed_count INTEGER NOT NULL DEFAULT 0')
@@ -209,6 +215,32 @@ class Repository:
         with self._lock, self._connect() as conn:
             raw = conn.execute('SELECT * FROM rooms WHERE id = ?', (room_id,)).fetchone()
         return self._row(raw) if raw is not None else None
+
+    def add_event(self, room_id: str, kind: str, detail: str = '', ts: int | None = None) -> None:
+        """Append to the room's journal. Never holds a limit, a key or an invite."""
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                'INSERT INTO journal (room_id, ts, kind, detail) VALUES (?, ?, ?, ?)',
+                (room_id, int(time.time()) if ts is None else ts, kind, detail[:120]),
+            )
+
+    def events(self, room_id: str, limit: int = 14) -> list[tuple[int, str, str]]:
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                'SELECT ts, kind, detail FROM journal WHERE room_id = ? ORDER BY id DESC LIMIT ?',
+                (room_id, limit),
+            ).fetchall()
+        return [(int(r['ts']), str(r['kind']), str(r['detail'])) for r in reversed(rows)]
+
+    def failure_info(self, room_id: str) -> tuple[int, int | None]:
+        """How many confirmations failed and when the last one did (survives restarts)."""
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) AS n, MAX(ts) AS last FROM journal WHERE room_id = ? AND kind = 'verify_failed'",
+                (room_id,),
+            ).fetchone()
+        n = int(row['n']) if row else 0
+        return n, (int(row['last']) if row and row['last'] is not None else None)
 
     def all(self) -> list[RoomRow]:
         with self._lock, self._connect() as conn:

@@ -47,7 +47,7 @@
     '<text class="mc-tomb-2" x="160" y="240" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="11" fill="#4d5158"></text>' +
     '<text class="mc-tomb-3" x="160" y="262" text-anchor="middle" font-family="Inter,sans-serif" font-size="11" fill="#6c7078"></text></g>' +
     '<g class="mc-stamp" transform="rotate(-3 160 384)"><rect x="50" y="362" width="220" height="44" rx="8" fill="#fff" stroke="#0c0d10" stroke-width="3" stroke-dasharray="7 5"/>' +
-    '<text x="160" y="392" text-anchor="middle" font-family="Inter,sans-serif" font-weight="800" font-size="21" letter-spacing="3.5" fill="#0c0d10">SIMULATION</text></g>' +
+    '<text class="mc-stamp-text" x="160" y="392" text-anchor="middle" font-family="Inter,sans-serif" font-weight="800" font-size="21" letter-spacing="3.5" fill="#0c0d10">SIMULATION</text></g>' +
     '</svg>';
 
   var CAPTION = {
@@ -91,10 +91,10 @@
     opts = opts || {};
     host.classList.add('mc');
     host.innerHTML = TEMPLATE +
-      '<p class="mc-caption" aria-live="polite"></p>' +
-      '<button class="mc-sound" type="button" aria-pressed="false">Sound off</button>';
-    var svg = host.querySelector('.mc-svg'), cap = host.querySelector('.mc-caption');
-    var soundBtn = host.querySelector('.mc-sound');
+      (opts.caption === false ? '' : '<p class="mc-caption" aria-live="polite"></p>') +
+      (opts.sound === false ? '' : '<button class="mc-sound" type="button" aria-pressed="false">Sound off</button>');
+    var svg = host.querySelector('.mc-svg'), cap = host.querySelector('.mc-caption') || document.createElement('p');
+    var soundBtn = host.querySelector('.mc-sound') || document.createElement('button');
     var sound = false, last = { phase: null, sealed: 0, outcome: null };
     var fuseEl = host.querySelector('.mc-fuse');
     soundBtn.addEventListener('click', function () {
@@ -129,7 +129,9 @@
       fuseEl.setAttribute('width', String(152 * fuse));
       var gone = phase === 'destroyed' || phase === 'closed_unused';
       var t1 = host.querySelector('.mc-tomb-1'), t2 = host.querySelector('.mc-tomb-2'), t3 = host.querySelector('.mc-tomb-3');
-      t1.textContent = sim ? 'Simulated' : (phase === 'closed_unused' ? 'Closed' : 'Gone');
+      var word = s.label ? s.label.charAt(0) + s.label.slice(1).toLowerCase() : 'Simulated';
+      host.querySelector('.mc-stamp-text').textContent = (s.label || 'SIMULATION').toUpperCase();
+      t1.textContent = sim ? word : (phase === 'closed_unused' ? 'Closed' : 'Gone');
       t2.textContent = nm;
       t3.textContent = gone ? (sim ? 'nothing was deleted' : (s.goneAt ? 'confirmed ' + s.goneAt + ' · 404' : 'confirmed · 404')) : '';
       var table = sim ? CAPTION_SIM : CAPTION;

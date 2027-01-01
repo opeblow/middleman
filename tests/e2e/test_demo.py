@@ -132,16 +132,44 @@ def test_demo_verdict_matches_rules_and_reveals_only_demo_data(local_app: LocalA
         browser.close()
 
 
-def test_landing_offers_the_solo_demo_without_moving_the_hero(local_app: LocalApp) -> None:
+def test_landing_hero_leads_to_the_solo_demo_above_the_fold(local_app: LocalApp) -> None:
     with sync_playwright() as pw:
         browser = launch_browser(pw)
-        page = browser.new_page(viewport={'width': 1440, 'height': 900})
+        for width, height in ((1440, 900), (390, 844)):
+            page = browser.new_page(viewport={'width': width, 'height': height})
+            errors: list[str] = []
+            page.on('console', lambda m, e=errors: e.append(m.text) if m.type == 'error' else None)
+            page.goto(local_app.desk_url + '/')
+            cta = page.get_by_role('link', name='Try it in 60 seconds')
+            expect(cta).to_be_visible()
+            assert page.evaluate(
+                "document.querySelector('.hero-cta').getBoundingClientRect().bottom <= innerHeight"
+            )
+            # the hero art is the labelled Room illustration, and it is alive
+            expect(page.locator('#hero-room .mc-svg')).to_be_visible()
+            assert page.locator('#hero-room .mc-stamp-text').text_content() == 'ILLUSTRATION'
+            page.wait_for_timeout(3500)
+            assert page.locator('.life-strip li.on').count() == 1
+            assert page.evaluate('document.documentElement.scrollWidth === innerWidth')
+            assert not errors, errors
+            if width == 1440:
+                cta.click()
+                expect(
+                    page.get_by_role(
+                        'heading', name='Say a number first, and it becomes your salary.'
+                    )
+                ).to_be_visible()
+            page.close()
+        browser.close()
+
+
+def test_landing_respects_reduced_motion(local_app: LocalApp) -> None:
+    with sync_playwright() as pw:
+        browser = launch_browser(pw)
+        page = browser.new_page(reduced_motion='reduce')
         page.goto(local_app.desk_url + '/')
-        box = page.locator('.landing-hero .hero-cta').bounding_box()
-        assert box is not None
-        assert (round(box['x']), round(box['y'])) == (72, 594)  # reference position kept
-        page.get_by_role('link', name='What are you expecting? Try it · 60 s, no account').click()
-        expect(
-            page.get_by_role('heading', name='Say a number first, and it becomes your salary.')
-        ).to_be_visible()
+        assert page.locator('#hero-room .mc-svg').get_attribute('data-phase') == 'destroy_pending'
+        before = page.locator('.life-strip li.on').get_attribute('data-step')
+        page.wait_for_timeout(2500)
+        assert page.locator('.life-strip li.on').get_attribute('data-step') == before  # no loop
         browser.close()

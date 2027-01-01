@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import base64
 import json
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler
@@ -35,14 +34,14 @@ input,button{font:inherit}input[type=text],input[type=number]{border:1px solid v
 .pill{background:var(--ink);color:#fff;border:1px solid var(--ink);border-radius:99px;padding:14px 21px;font-weight:600;cursor:pointer;min-height:52px;transition:transform .18s,background .18s}.pill:hover{transform:translateY(-1px);background:#25272c}.pill:focus-visible{outline:3px solid var(--gold);outline-offset:3px}.row{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:12px 0}.audio-row{display:grid;grid-template-columns:1fr auto}.audio-row #audio{grid-column:1/-1}.secondary{background:#fff;color:var(--ink);border-color:var(--line)}.secondary:hover{background:#f8f8f9}.semantic{display:block;font-size:13px;line-height:1.45;color:#4d5158;margin:4px 0 8px}.semantic span{display:block;color:#6c7078;margin-left:24px;font-size:12px}.money-row{margin-top:10px}.unit{font-weight:600;color:#4d5158;white-space:nowrap}.money-row input{max-width:100%}.choice-row{display:grid;grid-template-columns:1fr 1fr}.choice-row .pill{background:#fff;color:var(--ink);border-color:var(--line)}.choice-row .pill:hover{border-color:var(--ink)}
 .conditions-label{font-size:13px;font-weight:650;color:var(--body);margin:22px 0 8px}.cond{display:flex;align-items:center;gap:9px;border:1px solid var(--line);border-radius:13px;padding:11px 12px;margin:8px 0;background:#fff;font-size:13px;color:var(--body)}.cond input{accent-color:var(--ink)}.cond select{margin-left:auto;border:1px solid var(--line);border-radius:8px;background:#fff;padding:7px;color:var(--ink)}#seal{width:100%;margin-top:20px;min-height:56px}#msg{min-height:22px;color:var(--body);font-size:14px;margin:12px 0 0}.privacy-note{border-top:1px solid #eceef0;padding-top:16px;margin-top:18px;color:var(--muted);font-size:12px;line-height:1.5}
 @media(max-width:900px){body{padding-inline:clamp(20px,5vw,48px)}.layout{grid-template-columns:minmax(0,1fr) minmax(340px,.9fr);gap:32px}.intro h1{font-size:clamp(48px,7vw,68px)}.panel{padding:26px}}
-@media(max-width:700px){.topbar{height:68px}.room-tag{font-size:10px}.layout{display:flex;flex-direction:column;align-items:stretch;gap:22px;padding:34px 0 48px}.intro h1{font-size:clamp(46px,12vw,64px);margin-bottom:16px}.intro-copy{font-size:15px}.art{width:min(68%,250px);margin:8px auto 0}.panel{border-radius:21px;padding:22px 18px}.panel-top{margin-bottom:18px}.panel h2{font-size:25px}.audio-row{grid-template-columns:1fr}.audio-row #audio{grid-column:auto}.audio-row button{width:100%}.pill{min-height:50px}.step{font-size:10px}}
+@media(max-width:700px){.topbar{height:68px}.room-tag{font-size:10px}.layout{display:flex;flex-direction:column;align-items:stretch;gap:22px;padding:34px 0 48px}.intro h1{font-size:clamp(46px,12vw,64px);margin-bottom:16px}.intro-copy{font-size:15px}.art{width:min(68%,250px);margin:8px auto 0}.room-caption{text-align:center;font-size:13px;color:#4d5158;margin:6px auto 0;max-width:340px}.panel{border-radius:21px;padding:22px 18px}.panel-top{margin-bottom:18px}.panel h2{font-size:25px}.audio-row{grid-template-columns:1fr}.audio-row #audio{grid-column:auto}.audio-row button{width:100%}.pill{min-height:50px}.step{font-size:10px}}
 .mistletoe-mode{text-transform:none;letter-spacing:0;font-size:15px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
-</style>
+__MACHINE_CSS__</style>
 <body>
 <header class="topbar"><a class="brand" href="#">THE MIDDLE<span>MAN</span></a><span class="room-tag">PRIVATE ROOM · SECURE ENTRY</span></header>
 <main class="layout"><section class="intro"><p class="k __MODE_CLASS__">__STEP_LABEL__</p><h1 id="headline">__HEADLINE__</h1>
-<p class="intro-copy" id="intro">__INTRO__</p><img class="art" src="__ROOM_ART__" data-still="__ROOM_STILL__" alt="A silver microphone surrounded by a gold ring, representing a private spoken response"></section>
+<p class="intro-copy" id="intro">__INTRO__</p><div class="art" id="roomMachine"></div><p class="room-caption" id="roomCaption" aria-live="polite">Your limit has not been sealed yet.</p></section>
 <section class="panel"><div class="panel-top"><span class="step">Step 1 of 3</span><span class="lock">Private to this room</span></div><h2>Enter your side.</h2><p class="hint">Your response stays private while the room checks for a match.</p>
 <input id="ticket" type="hidden" value="__TICKET__">
 <div class="row audio-row" id="limitInputRow"><button class="pill" id="speak" type="button">Hold to speak</button>
@@ -55,9 +54,10 @@ __MISTLETOE_FIELD__
 <div id="conditions"></div>
 <button class="pill" id="seal" type="button">Seal it</button>
 <p id="msg" aria-live="polite"></p><p class="privacy-note">The room receives your response directly. The long-lived desk does not receive your private limit.</p></section></main>
-<script>
-const art = document.querySelector('.art');
-if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) art.src = art.dataset.still;
+<script>__MACHINE_JS__
+
+const machine = MMMachine.mount(document.getElementById('roomMachine'), {caption:false, sound:false, initial:{phase:'sealing', sealed:0, slots:[false,false], slotLabels:['YOU','THEM'], name:'__ROOM_NAME__', fuse:1}});
+const caption = (t) => { document.getElementById('roomCaption').textContent = t; };
 const ticket = document.getElementById('ticket').value;
 const mode = __MODE_JSON__;
 const isMistletoe = __MISTLETOE_JSON__;
@@ -169,7 +169,12 @@ document.getElementById('seal').onclick = async () => {
   }
   const resp = await fetch(API_BASE + 'api/seal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const data = await resp.json();
-  setMsg(resp.ok ? 'Sealed. Your room is deciding.' : (data.message||'Could not seal'));
+  setMsg(resp.ok ? 'Sealed. Your limit is in the room.' : (data.message||'Could not seal'));
+  if (resp.ok) {
+    const n = data.sealed_count || 1;
+    machine.update({phase: n >= 2 ? 'deciding' : 'sealing', sealed: n, slots:[true, n >= 2], slotLabels:['YOU','THEM'], name:'__ROOM_NAME__', fuse:1});
+    caption(n >= 2 ? 'Both sealed. The room is computing the verdict.' : 'Sealed. 1 of 2 limits sealed; waiting for the other side.');
+  }
 };
 </script></body></html>
 """
@@ -270,11 +275,14 @@ def make_handler(
                 '<button class="pill" id="yes" type="button">Yes</button> <button class="pill" id="no" type="button">No</button>'
                 '</div></div>'
             )
-            assets_dir = Path(__file__).resolve().parents[1] / 'web' / 'static' / 'assets'
-            art = base64.b64encode((assets_dir / 'speak.webp').read_bytes()).decode('ascii')
-            still = base64.b64encode((assets_dir / 'speak.png').read_bytes()).decode('ascii')
+            static_dir = Path(__file__).resolve().parents[1] / 'web' / 'static'
+            machine_css = (static_dir / 'css' / 'machine.css').read_text(encoding='utf-8')
+            machine_js = (static_dir / 'js' / 'machine.js').read_text(encoding='utf-8')
             page = (
-                _ENTRY_HTML.replace('__TICKET__', ticket)
+                _ENTRY_HTML.replace('__MACHINE_CSS__', machine_css)
+                .replace('__MACHINE_JS__', machine_js)
+                .replace('__ROOM_NAME__', 'mm-room-' + escape(service.config.room_id))
+                .replace('__TICKET__', ticket)
                 .replace('__MODE_JSON__', json.dumps(mode))
                 .replace('__MISTLETOE_JSON__', json.dumps(mistletoe))
                 .replace('__CONDITIONS_JSON__', json.dumps(conds))
@@ -290,8 +298,6 @@ def make_handler(
                 )
                 .replace('__HEADLINE__', headline)
                 .replace('__INTRO__', intro)
-                .replace('__ROOM_ART__', f'data:image/webp;base64,{art}')
-                .replace('__ROOM_STILL__', f'data:image/png;base64,{still}')
             )
             send_html(self, 200, page)
 
