@@ -23,6 +23,7 @@ CREATE_WINDOW_SECONDS = 60
 VALID_OUTCOMES = frozenset({'overlap', 'no_overlap', 'mutual', 'not_this_time'})
 DESTROY_CONFIRM_TIMEOUT_SECONDS = 30
 DESTROY_CONFIRM_POLL_SECONDS = 1
+DESTROY_RETRY_SECONDS = 20  # the sweeper retries a stuck room at most this often
 _log = logging.getLogger(__name__)
 
 
@@ -50,6 +51,10 @@ class DeskService:
         self._receipt_lock = threading.Lock()
         self._create_lock = threading.Lock()
         self._create_events: dict[str, list[float]] = {}
+        self._sweep_lock = threading.Lock()
+        self._destroy_lock = threading.Lock()
+        self._destroying: set[str] = set()
+        self._last_destroy_attempt: dict[str, float] = {}
 
     def _key(self, row: RoomRow) -> bytes:
         return bytes.fromhex(row.room_key)
@@ -133,15 +138,19 @@ class DeskService:
                 sprite_name,
                 getattr(exc, 'args', ('unknown',))[0],
             )
+            # Only call the room "failed" once its Sprite is verifiably gone. If
+            # cleanup is uncertain, keep it on the retry list so it cannot be orphaned.
+            cleaned = False
             try:
                 self.adapters.sprites.destroy_room(sprite_name)
+                cleaned = not self.adapters.sprites.get_room(sprite_name)
             except Exception:
-                pass
-            self.repo.update(room_id, status='failed', room_key='')
+                cleaned = False
+            self.repo.update(room_id, status='failed' if cleaned else 'destroy_failed', room_key='')
             raise ServiceError(
                 503,
-                'We could not make a room right now. Nothing was created and no limit was '
-                'stored. Please try again in a minute.',
+                'We could not make a room right now. No limit was stored. If a half-built '
+                'room was left behind it is cleaned up automatically. Please try again in a minute.',
             ) from exc
 
     def _reserve_create_attempt(self, user: str) -> None:
@@ -422,6 +431,19 @@ class DeskService:
         return None
 
     def destroy_room(self, room_id: str) -> bool:
+        """Destroy and verify (404). Single-flight: a second caller while one is running gets False."""
+        with self._destroy_lock:
+            if room_id in self._destroying:
+                return False
+            self._destroying.add(room_id)
+            self._last_destroy_attempt[room_id] = time.monotonic()
+        try:
+            return self._destroy_and_verify(room_id)
+        finally:
+            with self._destroy_lock:
+                self._destroying.discard(room_id)
+
+    def _destroy_and_verify(self, room_id: str) -> bool:
         row = self.repo.get(room_id)
         if row is None or row.destroyed_at is not None:
             return True
@@ -459,18 +481,32 @@ class DeskService:
         return False
 
     def sweep(self) -> None:
-        now = int(time.time())
-        for row in self.repo.all():
-            if row.destroyed_at is not None:
-                continue
-            if row.status == 'failed':
-                continue
-            expired = row.status in ('waiting_a', 'waiting_b', 'deciding') and now >= row.expires_at
-            stale_create = row.status == 'creating' and now > row.created_at + 600
-            if expired or stale_create or row.status in ('destroy_failed', 'deciding'):
+        """Expire and clean up rooms. One sweeper at a time; stuck rooms are retried calmly."""
+        if not self._sweep_lock.acquire(blocking=False):
+            return
+        try:
+            now = int(time.time())
+            for row in self.repo.all():
+                if row.destroyed_at is not None or row.status == 'failed':
+                    continue
+                expired = (
+                    row.status in ('waiting_a', 'waiting_b', 'deciding') and now >= row.expires_at
+                )
+                stale_create = row.status == 'creating' and now > row.created_at + 600
+                if not (expired or stale_create or row.status in ('destroy_failed', 'deciding')):
+                    continue
+                last = self._last_destroy_attempt.get(row.id)
+                if (
+                    last is not None
+                    and time.monotonic() - last < DESTROY_RETRY_SECONDS
+                    and row.status == 'destroy_failed'
+                ):
+                    continue
                 if row.outcome is not None and row.box_file_id is None:
                     self._try_upload_receipt(row.id)
                 self.destroy_room(row.id)
+        finally:
+            self._sweep_lock.release()
 
     def cancel_room(self, room_id: str, user: str) -> None:
         row = self.repo.get(room_id)

@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import json
+import threading
 import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -272,7 +274,7 @@ def test_creation_failure_is_clean_and_explained(local_app: LocalApp) -> None:
         {**alice, **JSON},
     )
     assert status == 503
-    assert 'Nothing was created' in json.loads(body)['message']
+    assert 'No limit was stored' in json.loads(body)['message']
     rows = _service(app).repo.all()
     assert [r.status for r in rows] == ['failed'] and rows[0].room_key == ''
     app.sprites.capacity = 2
@@ -294,3 +296,71 @@ def test_solo_demo_needs_no_account_and_touches_no_state(local_app: LocalApp) ->
     script = call(app, 'GET', f'{app.desk_url}/static/js/demo.js')[2]
     for forbidden in ('fetch(', 'XMLHttpRequest', 'sendBeacon', 'WebSocket'):
         assert forbidden not in script
+
+
+@pytest.mark.integration
+def test_half_built_room_is_not_orphaned_when_cleanup_also_fails(
+    local_app: LocalApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = local_app
+    alice = sign_in(app, 'alice')
+
+    def boom(*args: object, **kwargs: object) -> None:
+        raise RuntimeError('Sprites API unreachable')
+
+    monkeypatch.setattr(app.sprites, 'start_service', boom)  # creation fails midway
+    real_destroy = app.sprites.destroy_room
+    monkeypatch.setattr(app.sprites, 'destroy_room', boom)  # ...and so does cleanup
+    status, _, _ = call(
+        app,
+        'POST',
+        f'{app.desk_url}/api/rooms',
+        json.dumps({'mode': 'rent', 'role': 'tenant'}).encode(),
+        {**alice, **JSON},
+    )
+    assert status == 503
+    (row,) = _service(app).repo.all()
+    assert row.status == 'destroy_failed', 'must stay on the retry list, not be marked failed'
+    assert app.sprites.get_room(row.sprite_name) is True  # the orphan really exists
+
+    monkeypatch.setattr(app.sprites, 'destroy_room', real_destroy)  # API recovers
+    _service(app).sweep()
+    (row,) = _service(app).repo.all()
+    assert row.status == 'done' and row.destroyed_at is not None
+    assert app.sprites.get_room(row.sprite_name) is False
+
+
+@pytest.mark.integration
+def test_stuck_room_is_retried_calmly_and_never_in_parallel(
+    local_app: LocalApp, quick_destroy: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    svc = _service(local_app)
+    created = svc.create_room('rent', 'tenant', 'alice')
+    calls: list[str] = []
+
+    def stuck(name: str) -> None:
+        calls.append(name)
+
+    monkeypatch.setattr(local_app.sprites, 'destroy_room', stuck)
+    monkeypatch.setattr(local_app.sprites, 'get_room', lambda name: True)  # never 404
+    svc.repo.update(created.id, outcome='overlap', status='deciding')
+    for _ in range(10):  # ten desk requests in a row, each of which sweeps
+        svc.sweep()
+    assert len(calls) == 1, 'a stuck room must not be hammered on every request'
+    assert svc.repo.get(created.id).status == 'destroy_failed'  # type: ignore[union-attr]
+
+    inflight = []
+    gate = threading.Event()
+
+    def slow(name: str) -> None:
+        inflight.append(name)
+        gate.wait(2)
+
+    monkeypatch.setattr(local_app.sprites, 'destroy_room', slow)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futures = [pool.submit(svc.destroy_room, created.id) for _ in range(4)]
+        time.sleep(0.3)
+        gate.set()
+        results = [f.result() for f in futures]
+    assert len(inflight) == 1, 'single-flight: only one destroy call in flight'
+    assert results.count(False) >= 3

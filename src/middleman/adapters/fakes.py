@@ -70,7 +70,9 @@ class FakeSpritesAdapter:
         }
 
     def destroy_room(self, name: str) -> None:
-        self._get(name).alive = False
+        room = self.rooms.get(name)  # like the real API, destroying a missing room is fine
+        if room is not None:
+            room.alive = False
 
     def get_room(self, name: str) -> bool:
         room = self.rooms.get(name)
