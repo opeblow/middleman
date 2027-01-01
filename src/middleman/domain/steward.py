@@ -47,7 +47,7 @@ def next_action(f: RoomFacts, now: int) -> Action:
         return 'retry_destroy' if f.status == 'destroy_failed' else 'finish_verdict'
     if f.status == 'creating' and now > f.created_at + STALE_CREATE_SECONDS:
         return 'clean_orphan'
-    if f.status in ('waiting_a', 'waiting_b') and now >= f.expires_at:
+    if f.status in ('waiting_a', 'waiting_b', 'deciding') and now >= f.expires_at:
         return 'expire'
     return 'none'
 

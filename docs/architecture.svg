@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 640" font-family="Inter, Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
+  <title id="t">The Middleman: architecture and trust boundaries</title>
+  <desc id="d">Two browsers send private limits straight to a disposable room Sprite. The room sends one signed bit to the long-lived desk Sprite, whose steward deletes the room and verifies a 404. The desk never receives a limit.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#0C0D10"/></marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#9A7936"/></marker>
+  </defs>
+  <rect width="1100" height="640" fill="#F6F7F9"/>
+  <text x="40" y="48" font-size="22" font-weight="800" fill="#0C0D10">The Middleman: who sees what</text>
+  <text x="40" y="72" font-size="13" fill="#4D5158">Solid black = carries a private limit. Gold = carries only one bit, a count, or a command. Dashed = optional connector.</text>
+
+  <!-- browsers -->
+  <rect x="40" y="120" width="210" height="96" rx="14" fill="#fff" stroke="#0C0D10" stroke-width="2"/>
+  <text x="145" y="154" text-anchor="middle" font-size="15" font-weight="700">Browser A</text>
+  <text x="145" y="178" text-anchor="middle" font-size="12" fill="#4D5158">types a limit</text>
+  <text x="145" y="197" text-anchor="middle" font-size="12" fill="#4D5158">signed-in account</text>
+  <rect x="40" y="400" width="210" height="96" rx="14" fill="#fff" stroke="#0C0D10" stroke-width="2"/>
+  <text x="145" y="434" text-anchor="middle" font-size="15" font-weight="700">Browser B</text>
+  <text x="145" y="458" text-anchor="middle" font-size="12" fill="#4D5158">types a limit</text>
+  <text x="145" y="477" text-anchor="middle" font-size="12" fill="#4D5158">other account, via invite</text>
+
+  <!-- room -->
+  <rect x="400" y="200" width="270" height="240" rx="20" fill="#fff" stroke="#0C0D10" stroke-width="2.5" stroke-dasharray="10 6"/>
+  <text x="535" y="232" text-anchor="middle" font-size="16" font-weight="800">mm-room-&lt;id&gt; (Sprite)</text>
+  <text x="535" y="254" text-anchor="middle" font-size="12" fill="#4D5158">born for one negotiation · lives minutes</text>
+  <rect x="445" y="276" width="180" height="56" rx="10" fill="#0C0D10"/>
+  <text x="535" y="300" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">integer rules decide</text>
+  <text x="535" y="319" text-anchor="middle" font-size="11" fill="#D9DCE1">no model · sees both limits</text>
+  <text x="535" y="366" text-anchor="middle" font-size="12" fill="#4D5158">holds limits in plaintext while alive</text>
+  <text x="535" y="386" text-anchor="middle" font-size="12" fill="#4D5158">(operator and Fly can inspect it)</text>
+  <text x="535" y="418" text-anchor="middle" font-size="11" font-weight="700" fill="#9A7936">gets its own key, never the Sprites token</text>
+
+  <!-- desk -->
+  <rect x="790" y="120" width="270" height="376" rx="20" fill="#fff" stroke="#9A7936" stroke-width="2.5"/>
+  <text x="925" y="152" text-anchor="middle" font-size="16" font-weight="800">mm-desk (Sprite, long-lived)</text>
+  <text x="925" y="174" text-anchor="middle" font-size="12" fill="#4D5158">never receives, stores or logs a limit</text>
+  <rect x="815" y="196" width="220" height="60" rx="10" fill="#F4F1E6" stroke="#9A7936"/>
+  <text x="925" y="221" text-anchor="middle" font-size="13" font-weight="700">Sign-in · invites · lifecycle</text>
+  <text x="925" y="240" text-anchor="middle" font-size="11" fill="#4D5158">WorkOS PKCE · hashed invites</text>
+  <rect x="815" y="270" width="220" height="92" rx="10" fill="#0C0D10"/>
+  <text x="925" y="296" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">The Steward (timer thread)</text>
+  <text x="925" y="316" text-anchor="middle" font-size="11" fill="#D9DCE1">expire · clean orphans · DELETE</text>
+  <text x="925" y="333" text-anchor="middle" font-size="11" fill="#D9DCE1">verify 404 · back off · journal</text>
+  <text x="925" y="350" text-anchor="middle" font-size="11" fill="#D9DCE1">fixed rules, no model</text>
+  <rect x="815" y="376" width="220" height="56" rx="10" fill="#F4F1E6" stroke="#9A7936"/>
+  <text x="925" y="400" text-anchor="middle" font-size="13" font-weight="700">SQLite: rooms + journal</text>
+  <text x="925" y="418" text-anchor="middle" font-size="11" fill="#4D5158">outcome (one word), counts, times</text>
+  <text x="925" y="462" text-anchor="middle" font-size="12" fill="#4D5158">room key held until a 404 is seen</text>
+  <text x="925" y="482" text-anchor="middle" font-size="12" fill="#4D5158">Sprites token: file on this Sprite only</text>
+
+  <!-- arrows: limits -->
+  <path d="M250 168 C 330 168, 330 260, 398 260" fill="none" stroke="#0C0D10" stroke-width="3" marker-end="url(#a)"/>
+  <path d="M250 448 C 330 448, 330 380, 398 380" fill="none" stroke="#0C0D10" stroke-width="3" marker-end="url(#a)"/>
+  <text x="275" y="150" font-size="12" font-weight="700">1. limit, directly (15-min signed ticket)</text>
+  <text x="275" y="478" font-size="12" font-weight="700">1. limit, directly</text>
+
+  <!-- room -> desk bit -->
+  <path d="M670 300 L 788 300" fill="none" stroke="#9A7936" stroke-width="3" marker-end="url(#g)"/>
+  <text x="678" y="288" font-size="12" font-weight="700" fill="#9A7936">2. one signed bit</text>
+  <text x="678" y="322" font-size="11" fill="#9A7936">+ seal count</text>
+  <!-- desk -> room delete -->
+  <path d="M788 400 L 672 400" fill="none" stroke="#9A7936" stroke-width="3" stroke-dasharray="3 5" marker-end="url(#g)"/>
+  <text x="686" y="386" font-size="12" font-weight="700" fill="#9A7936">3. DELETE, then GET</text>
+  <text x="686" y="420" font-size="11" fill="#9A7936">"gone" only on 404</text>
+
+  <!-- browsers <-> desk -->
+  <path d="M250 128 C 400 96, 640 96, 788 140" fill="none" stroke="#9A7936" stroke-width="2" marker-end="url(#g)"/>
+  <text x="400" y="110" font-size="12" fill="#9A7936">sign in, make room, status, receipt (never a limit)</text>
+
+  <!-- connectors -->
+  <rect x="400" y="540" width="660" height="70" rx="14" fill="#fff" stroke="#9A7936" stroke-width="1.5" stroke-dasharray="6 5"/>
+  <text x="420" y="566" font-size="13" font-weight="800">Sprites connector gateways (keys stay off every Sprite)</text>
+  <text x="420" y="588" font-size="12" fill="#4D5158">Box: receipt text, automatic · Deepgram: optional voice · Pinecone: opt-in, amounts stripped</text>
+  <path d="M925 496 L925 538" stroke="#9A7936" stroke-width="2" stroke-dasharray="4 4" marker-end="url(#g)"/>
+  <path d="M535 440 L535 538" stroke="#9A7936" stroke-width="2" stroke-dasharray="4 4" marker-end="url(#g)"/>
+
+  <text x="40" y="560" font-size="12" font-weight="700">Not claimed</text>
+  <text x="40" y="580" font-size="12" fill="#4D5158">Not end-to-end encrypted, not zero-knowledge.</text>
+  <text x="40" y="598" font-size="12" fill="#4D5158">A 404 is not a forensic wipe. Operator trust.</text>
+</svg>

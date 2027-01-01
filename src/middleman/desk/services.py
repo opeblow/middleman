@@ -549,6 +549,8 @@ class DeskService:
             now = int(time.time())
             self.last_sweep_at = now
             for row in self.repo.all():
+                if row.destroyed_at is not None or row.status in ('failed', 'done'):
+                    continue  # finished rooms cost nothing per tick
                 failures, last_failure = self.repo.failure_info(row.id)
                 action = next_action(
                     RoomFacts(

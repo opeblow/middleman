@@ -2,7 +2,7 @@
 
 URL: `/demo` (local: `python scripts/local_run.py`, then http://127.0.0.1:8765/demo; live once the desk is redeployed:
 https://mm-desk-catam.sprites.app/demo). It is also the second button on the landing page:
-**"What are you expecting? Try it · 60 s, no account"**.
+**"Try it in 60 seconds"** (the primary button under the headline *Say your number without saying it.*).
 
 Everything on `/demo` is **synthetic and simulated**, and says so permanently: a dashed SIMULATION badge in the header, a
 hatched, dashed, stamped drawing of the room, and a last step that reads "Destruction simulated, not confirmed". The page makes
@@ -20,8 +20,8 @@ you look evasive. The product's answer is a third option.
 
 | Time | You do | What happens | What to notice |
 |---|---|---|---|
-| 0–8 s | Landing page → **What are you expecting? Try it** | The demo opens, no sign-in | The dilemma is on screen before any explanation |
-| 8–20 s | Type `82,000`, press **Just tell Jordan** | "Jordan offers exactly $82,000. Their budget was $96,000. You left $14,000 on the table." | The cost of saying it first is felt, not explained. It is labelled a simulation of one plausible outcome, not a statistic |
+| 0–8 s | Landing page: watch the Room loop once (Born, Sealed, Answered, Gone), press **Try it in 60 seconds** | The demo opens, no sign-in | The purpose is visible before any reading |
+| 8–20 s | Type `82,000`, press **Just tell Jordan** | A dashed, hatched card: "Make-believe: Jordan offers exactly $82,000." with the stated assumption and the line "Real recruiters vary; many offer more than a candidate asks." | The cost of saying it first is felt, but the card is unmistakably a hypothetical: invented numbers, not a statistic, not a prediction |
 | 20–25 s | **Put it in a room instead** | Back to the number | |
 | 25–45 s | **Press and hold** "Hold to seal it in a room" (about 1 s) | A gold coin drops into your slot, Jordan's follows, the core thinks, the verdict glyph appears, the chassis dissolves | Every part of the drawing is a lifecycle state. Only the verdict survives |
 | 45–60 s | Read **You overlap.** and the two cards | *Revealed:* "You overlap." *Stayed private:* your number and Jordan's budget | The number of bits that left the room: one |
@@ -31,31 +31,14 @@ you look evasive. The product's answer is a third option.
 Keyboard and assistive tech: **Enter** seals in one press (no hold). `prefers-reduced-motion` skips all staged delays.
 Sound is **off by default** (toggle under the drawing); the whole experience is complete without it.
 
-## Shot-by-shot recording plan (new launch film, ~75 s, 1080p + 9:16 cut)
+## Film
 
-Clips already captured from the final candidate in real Chrome (frame-by-frame screen capture, 25 s each):
-`docs/review/video/solo-demo-desktop.mp4`, `solo-demo-mobile.mp4`. Use them as the solo segment; record the rest on the live desk once it passes qualification.
+The final film plan is `production/launch-film-v2/STORYBOARD.md`: a 75 s cut whose spine is the disposable computer's life
+(**Born, Sealed, Answered, Gone**), with every shot tagged LIVE, LOCAL or ILLUSTRATION. Raw local captures already exist in `docs/review/video/final3-*.mp4`.
+The shots that must be LIVE (real room on Fly, the 404) are still to be recorded by the owner after `docs/review/LIVE-QUALIFICATION.md` steps G0 to G4.
 
-| # | Sec | Shot | On-screen line | Source |
-|---|---|---|---|---|
-| 1 | 0–5 | Close-up of Jordan's bubble; cursor in the number box | "What are you expecting?" | demo, record now |
-| 2 | 5–14 | Type 82,000, press **Just tell Jordan**, the $14,000 card | "Say it first and it becomes your salary." | demo, exists |
-| 3 | 14–30 | Back; press and hold; coin drops; core thinks; verdict glyph | "Or put it in a room." | demo, exists |
-| 4 | 30–38 | Body dissolves, glyph remains, tombstone "Simulated" | "Only the answer survives." | demo, exists |
-| 5 | 38–48 | Ledger: Revealed / Stayed private; receipt's *not claimed* list | "One bit out. Here is what we don't claim." | demo, exists |
-| 6 | 48–62 | **Real room**, two accounts, phone on the right: invite, seal, verdict | "Now with two real people." | **live desk, not yet recorded** |
-| 7 | 62–72 | Real room page: lifecycle reading *Destruction confirmed*; terminal showing the API's 404 | "Gone: the API says 404." | **live desk, only after step 3 of `LIVE-QUALIFICATION.md` passes** |
-| 8 | 72–78 | Logo, "Two secrets in. One answer out." | tagline | exists |
-
-Shots 6 and 7 must be the real thing. If destruction is not confirmed live, cut shot 7 and the word "gone" from the film.
-
-## Is the existing launch film still suitable?
-
-`production/launch-film/middleman-launch.mp4` (85 s): **no, not as the main submission video.** Reasons:
-1. It shows the older build (rent flow, envelope hero, checklist lifecycle) and none of the new experience.
-2. Its narration ends "then it self-destructs", a claim not verified live. The new lifecycle refuses to say "destroyed" without a 404.
-3. It opens with the mechanism instead of a human dilemma.
-Keep it as a fallback only if the new shots cannot be recorded, and then cut the self-destruct line. Nothing has been published or re-rendered.
+`production/launch-film/middleman-launch.mp4` (older build, envelope hero, narration ends "then it self-destructs", an unverified claim) is **superseded**. Keep it only
+as a last-resort fallback, and cut the self-destruct line.
 
 ## Two-account path (real rooms)
 

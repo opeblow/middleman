@@ -35,6 +35,9 @@ def test_backoff_is_calm_and_capped() -> None:
         ({'status': 'destroy_failed', 'has_outcome': True}, 'retry_destroy'),
         ({'status': 'creating', 'created_at': NOW - 601}, 'clean_orphan'),
         ({'status': 'creating', 'created_at': NOW - 600}, 'none'),  # not yet stale
+        # both sealed but the verdict callback never came: still bounded by expiry
+        ({'status': 'deciding', 'expires_at': NOW - 1}, 'expire'),
+        ({'status': 'deciding'}, 'none'),
         ({'status': 'failed'}, 'none'),
         ({'destroyed': True, 'status': 'done'}, 'none'),
         ({'status': 'done'}, 'none'),

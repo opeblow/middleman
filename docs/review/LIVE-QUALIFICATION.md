@@ -1,5 +1,8 @@
 # Live qualification: the shortest safe path
 
+*Updated for MIDDLEMAN-003. New since the last version: the read-only `scripts/live_check.py`, the Steward check (step 3b), the rollback
+procedure (section F) and the approval gates table (section G).*
+
 **Nothing here has been done.** No deploy, no Fly, WorkOS, Deepgram, Pinecone or Box call, no spend, no permission change, no
 resource created or destroyed. The owner runs every step. Deadline: **midnight PST, Friday 1 January 2027**.
 I assumed nothing about the existing cloud configuration: where a step depends on it, the step says how to check.
@@ -52,6 +55,12 @@ Check before deploying: the desk SQLite file gets two additive columns (`sealed_
 It is safe, but copy the file first if you care about existing rows. If `/demo` is not 200 the old build is still running;
 restart the desk service. **What the live site shows today is the older build; none of this mission is live until you do this.**
 
+**0b. Read-only check of what is live** (no account, no cost; safe to run any time after step 0):
+```bash
+python scripts/live_check.py --base https://mm-desk-catam.sprites.app --owner-approved --evidence live-evidence.json
+```
+Expect 6 × `PASS`. A `FAIL ... old hero markup` or `/demo` 404 means the old build is still serving: restart the desk service. The file holds no secret.
+
 **1. One real salary room.** Sign in → Salary → Candidate → USD per year → **Make your computer**. Expect "Your computer is ready"
 within ~20 s. If you see "We could not make a room right now", list `mm-room-*` Sprites in the dashboard: the free plan allows two
 at once; 🗑 destroy a stale one **only after confirming it is yours**. Never touch `mm-desk`.
@@ -70,6 +79,11 @@ curl -s -o /dev/null -w "%{http_code}\n" <room sprite url>/health          # exp
 | Confirmed, API 404, URL dead | central claim holds | record it (step 5) |
 | "NOT confirmed", but the Sprite is really gone | the 404 assumption is wrong (the earlier film saw the URL answer 200) | read what the API returns after DELETE and adjust `SpritesAdapter.get_room`; until then do **not** say "confirmed" publicly |
 | "NOT confirmed", Sprite alive | real failure | press **Retry destruction now**; if it persists delete that one room by hand and say so |
+
+**3b. The Steward acts alone** (this is the agent claim, so observe it once). Create a room and **do not open it again**. Wait 15 minutes
+(the room lifetime) and then open `mm-desk`'s room page once: the **What the steward did** panel should read *Room expired unused → Delete sent → Sprites API answered 404*,
+and `live_check.py --sprite mm-room-<id> --token-file ~/.mm/sprites_token` (run on `mm-desk`) should print `PASS Sprites API 404`. If the panel is empty the
+thread is not running (check `journalctl`/service log for `steward tick failed`). Until this is seen, do not say in public that the agent "cleans up on its own".
 
 **4. One connector, observed.** Box: the receipt uploads by itself after the verdict, so press **Download receipt** and find the same
 file in your Box folder. Or Deepgram: **Hold to speak** once and read the transcript. One is enough. Pinecone is now **opt-in**
@@ -91,3 +105,42 @@ fails, submit anyway with the honest status line from `docs/SUBMISSION.md`: it i
 - Historical files: two `local_state/*.db` and two room-state JSON files were committed earlier (commit `5eab384`). I inspected them: one synthetic local room
   (`alex`, a 256-bit key for a fake local room, no amount, no credential). No key pattern appears in any commit. Nothing needs rotating;
   if the repo is public, those files are already public and harmless. They are now untracked and ignored.
+
+
+## F. Rollback (owner)
+
+1. Before step 0, on `mm-desk`: `cp "$MM_DB_PATH" "$MM_DB_PATH.bak-$(date +%s)"`.
+2. To go back: `git checkout 90c993a && python scripts/deploy_desk.py` (answer `y` to reuse `mm-desk`). The new schema is additive (`journal`, `unit`, `sealed_count`),
+   so the old code runs on the same DB. Restore the `.bak` only if the file itself is damaged (this loses room rows; active rooms would be orphaned, so first list
+   `mm-room-*` Sprites and delete yours by hand).
+3. After rollback, `/demo` still serves and the Steward is simply absent (cleanup returns to "on visit").
+
+## G. Approval gates (nothing happens until the owner says yes to that line)
+
+| Gate | Action | Cost / risk | Reversible? |
+|---|---|---|---|
+| G0 | `live_check.py` (GET only) | none | n/a |
+| G1 | `deploy_desk.py` to reuse `mm-desk` | replaces running code | yes, section F |
+| G2 | create one real room | one free-plan room Sprite, minutes | it deletes itself; else delete by hand |
+| G3 | second account signs in | none | yes |
+| G4 | connector call (Box receipt or voice) | provider free tier | n/a |
+| G5 | delete a stale `mm-room-*` by hand | **irreversible** | no: confirm it is yours first |
+| G6 | post on social / submit the form | public | effectively no |
+
+Minimum that makes the submission honest: **G0, G1, G2, G3, G4** (Box receipt is the cheapest connector: it is automatic after the verdict, needs no microphone and no extra account).
+Optional: voice, Pinecone, G5 if nothing is stale.
+
+## H. Failure handling
+
+| Symptom | Likely cause | Action | Do not |
+|---|---|---|---|
+| `live_check` FAIL on landing | old build live | restart the desk service | claim the new UI |
+| "We could not make a room" | free plan already has two rooms, or the Sprites API errored | list `mm-room-*`; wait for the Steward (it retries) or G5 | create more |
+| "NOT confirmed" and Sprite alive | DELETE failed | Retry destruction now; the Steward also retries (20 s, 40 s, 80 s ...) | say "destroyed" |
+| Box receipt missing | gateway not configured | see `docs/SETUP.md`; switch to Deepgram for the connector proof | invent a receipt |
+| Steward panel empty after 15 min | thread not running | service log; redeploy | say "acts on its own" |
+
+## I. Evidence to collect (save in `docs/review/live/`, it is owner-created)
+
+`live-evidence.json`, the three curl outputs of step 3, a screenshot of the steward panel after expiry, the Box file name, the date and commit hash. Update
+the README evidence table with *only* these.

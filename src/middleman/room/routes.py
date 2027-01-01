@@ -37,7 +37,7 @@ input,button{font:inherit}input[type=text],input[type=number]{border:1px solid v
 @media(max-width:700px){.topbar{height:68px}.room-tag{font-size:10px}.layout{display:flex;flex-direction:column;align-items:stretch;gap:22px;padding:34px 0 48px}.intro h1{font-size:clamp(46px,12vw,64px);margin-bottom:16px}.intro-copy{font-size:15px}.art{width:min(68%,250px);margin:8px auto 0}.room-caption{text-align:center;font-size:13px;color:#4d5158;margin:6px auto 0;max-width:340px}.panel{border-radius:21px;padding:22px 18px}.panel-top{margin-bottom:18px}.panel h2{font-size:25px}.audio-row{grid-template-columns:1fr}.audio-row #audio{grid-column:auto}.audio-row button{width:100%}.pill{min-height:50px}.step{font-size:10px}}
 .mistletoe-mode{text-transform:none;letter-spacing:0;font-size:15px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
-__MACHINE_CSS__</style>
+.money-row{display:flex;align-items:center;gap:12px}.money-row input{flex:1;min-width:0}.unit{white-space:nowrap;font-weight:650;font-size:13px;color:var(--ink)}__MACHINE_CSS__</style>
 <body>
 <header class="topbar"><a class="brand" href="#">THE MIDDLE<span>MAN</span></a><span class="room-tag">PRIVATE ROOM · SECURE ENTRY</span></header>
 <main class="layout"><section class="intro"><p class="k __MODE_CLASS__">__STEP_LABEL__</p><h1 id="headline">__HEADLINE__</h1>
@@ -174,6 +174,7 @@ document.getElementById('seal').onclick = async () => {
     const n = data.sealed_count || 1;
     machine.update({phase: n >= 2 ? 'deciding' : 'sealing', sealed: n, slots:[true, n >= 2], slotLabels:['YOU','THEM'], name:'__ROOM_NAME__', fuse:1});
     caption(n >= 2 ? 'Both sealed. The room is computing the verdict.' : 'Sealed. 1 of 2 limits sealed; waiting for the other side.');
+    document.getElementById('roomMachine').scrollIntoView({block:'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
   }
 };
 </script></body></html>

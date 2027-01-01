@@ -1,5 +1,7 @@
 # MIDDLEMAN-002: product excellence, creative transformation, competitive finalization
 
+> **Superseded by [JUDGE-003.md](JUDGE-003.md) and [SECURITY-003.md](SECURITY-003.md)** for the final candidate (MIDDLEMAN-003). Kept for the record of the Mission 2 state.
+
 Branch `review/middleman-independent-final`. Nothing pushed, merged, deployed or published; no account, paid service or
 external resource touched. All testing is local: real Google Chrome driven by Playwright, fake adapters.
 Evidence classes: **L** verified locally in real Chrome · **F** verified with fakes/tests · **P** previously reported live · **N** newly verified live (none) · **U** unverified.

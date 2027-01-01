@@ -3,6 +3,18 @@
 Nothing in this file has been posted or submitted. Every claim is tagged with the evidence behind it (legend at the end).
 Read `docs/review/LIVE-QUALIFICATION.md` before you send anything: several lines below depend on a live check.
 
+*Updated in MIDDLEMAN-003. New: the Steward (the agent claim), the living-Room landing page, the architecture diagram `docs/architecture.svg`,
+the launch film v2 plan `production/launch-film-v2/STORYBOARD.md`, and `docs/review/AGENT-QUALIFICATION.md`.*
+
+## Submission description (for the form: "a sentence or two")
+
+> Middleman is a small agent that lives on a Fly.io Sprite and acts for two people who won't share a number: each seals a private limit
+> into a disposable single-purpose Sprite, fixed rules (no model) return only *overlap / no overlap*, and a steward thread on the long-lived
+> desk deletes the room and only says "gone" when the Sprites API answers 404. Receipts go through a Box connector; no provider key is on any Sprite.
+> Try the simulated 60-second version, no account, at `/demo`.
+
+(Say "live" only for what `live_check.py` and the checklist actually showed. Until step 3b of the checklist passes, drop "a steward thread ... deletes" to "the desk deletes".)
+
 ## Product promise (one sentence)
 
 **Find out whether you can agree, without saying your number first.**
@@ -30,6 +42,13 @@ that matters, motivated sender (the candidate shares the link), and the rules co
 conditions such as remote or equity). Rooms are fixed to a currency and period that both people see, so a monthly and a yearly
 figure can never be compared. Rent, price and Mistletoe remain as secondary modes. Commercial negotiation is **out of scope**: it
 needs many terms, legal force and audit trails that these rules do not provide. See `docs/review/creative/02-selection.md`.
+
+## The agent, stated plainly
+
+A deterministic **Steward** runs on `mm-desk` on a timer with no visitor. It keeps a persisted journal, decides from fixed rules (`domain/steward.py`), and acts
+on external resources: expires rooms, cleans half-built ones, calls DELETE, verifies 404, retries with backoff that survives a restart, and uploads receipts via a connector.
+Its log is shown to the user ("What the steward did"). **It is not an LLM**, and no probabilistic component touches the confidential verdict. Whether the organizers count
+that as a "personal agent" is their call; a drafted clarification question (not sent) is in `docs/review/AGENT-QUALIFICATION.md`.
 
 ## Demonstration
 
@@ -59,12 +78,17 @@ receipts never contain a limit, the room lives minutes, and only one bit leaves 
 | Failed destruction is shown as failed and retried; survives a restart | **F** | `tests/integration/test_restart.py`, `test_lifecycle_api.py` |
 | Repeat probing is bounded (pair, across topics, per account) | **F** | `tests/unit/test_pair_limit.py` (limits: a determined attacker with many partners who each accept an invite still learns one bit per room, at most 4 bits per topic per account per day) |
 | Suggestions send nothing to a third party by default | **F** | `test_default_typing_never_calls_pinecone` |
+| The Steward acts with no request, survives a restart, keeps a secret-free journal | **F** | `tests/unit/test_steward.py`, `tests/integration/test_steward.py` (tick cleans an expired room with no HTTP request; backoff memory survives a reborn process) |
+| Landing hero is a labelled illustration of a room's life; reduced motion shows one still frame | **L** | `tests/e2e/test_demo.py` (real Chrome, 1440×900 and 390×844, no console errors, no horizontal scroll) |
+| The $14,000-style outcome is unmistakably hypothetical | **L** | dashed "A HYPOTHETICAL" card; screenshot `docs/review/screens/final3-d-03-solo-hypothetical.png` |
+| Read-only live check exists and passes against the local build | **F** | `scripts/live_check.py`, `tests/integration/test_live_check.py`; **not run against live** |
 | Solo demo makes no network calls and is always labelled simulated | **L** | real Chrome at 1440×900 and 390×844; request log empty; recordings in `docs/review/video/` |
 | Two-account flow, desktop + phone, lifecycle and receipt | **L** | walked in real Chrome against fakes (`tests/e2e/test_two_browsers.py`) |
 | Desk deployed on a Sprite; two-person rent flow recorded | **P** | 30 Dec 2026 film, older build |
 | A real room is destroyed and the API answers 404 | **U** | one earlier live check saw the URL still answer 200 |
 | Room creation is reliable live | **U** | one earlier live attempt recorded `CREATE FAILED` |
 | A Sprites connector is used live (Deepgram / Box / Pinecone) | **U** | none observed live |
+| The Steward runs on the live desk and cleans up unattended | **U** | step 3b of `docs/review/LIVE-QUALIFICATION.md` |
 | This branch is deployed | **U** | the live site runs the older build |
 
 Legend: **L** verified locally in real Chrome · **F** verified with fake adapters/tests · **P** previously reported live · **N** newly verified live (none) · **U** unverified.
@@ -88,9 +112,9 @@ After the live checks pass, replace the last sentences with what you saw, and on
 
 ## Social post (tag @flydotio): edit after qualification
 
-> "What are you expecting?" is the most expensive question in hiring. I built a computer that is born to hear two private limits,
-> answer one question (do you overlap?), and be destroyed. Disposable @flydotio Sprite, no LLM in the loop, and the page says
-> "gone" only when the API says 404. Try it in 60 s, no account: https://mm-desk-catam.sprites.app/demo
+> "What are you expecting?" is the most expensive question in hiring. I built a computer that is born to hear two private limits, answer one
+> question (do you overlap?) and be deleted. A small steward agent on a @flydotio Sprite does the deleting, with no LLM in the loop, and the page says
+> "gone" only when the API says 404. Try the simulated 60 s version, no account: https://mm-desk-catam.sprites.app/demo
 
 (Do not post the link until `/demo` returns 200 on the live desk. Do not say "gone" or "destroyed" in the post unless step 3 of the live checklist passed.)
 
