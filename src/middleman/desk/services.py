@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import logging
 import secrets
@@ -53,9 +55,22 @@ class DeskService:
         self._create_lock = threading.Lock()
         self._create_events: dict[str, list[float]] = {}
         self._sweep_lock = threading.Lock()
-        self._destroy_lock = threading.Lock()
-        self._destroying: set[str] = set()
+        self._destroy_locks_guard = threading.Lock()
+        self._destroy_locks: dict[str, threading.Lock] = {}
         self.last_sweep_at: int | None = None
+
+    def _destroy_lock_for(self, room_id: str) -> threading.Lock:
+        with self._destroy_locks_guard:
+            lock = self._destroy_locks.get(room_id)
+            if lock is None:
+                lock = threading.Lock()
+                self._destroy_locks[room_id] = lock
+            return lock
+
+    def _prune_invites(self, room_id: str) -> None:
+        for key in tuple(self.invites):
+            if key[0] == room_id:
+                self.invites.pop(key, None)
 
     def _event(self, room_id: str, kind: str, detail: str = '') -> None:
         try:
@@ -168,6 +183,7 @@ class DeskService:
                 cleaned = False
             self.repo.update(room_id, status='failed' if cleaned else 'destroy_failed', room_key='')
             self._event(room_id, 'creation_failed')
+            self._prune_invites(room_id)
             raise ServiceError(
                 503,
                 'We could not make a room right now. No limit was stored. If a half-built '
@@ -220,7 +236,6 @@ class DeskService:
         )
 
     def get_room(self, room_id: str) -> RoomRow | None:
-        self.sweep()
         return self.repo.get(room_id)
 
     def require_party(self, room_id: str, user: str) -> RoomRow:
@@ -403,18 +418,33 @@ class DeskService:
         roles = MODES[row.mode].roles  # type: ignore[index]
         b_role = roles[1] if row.a_role == roles[0] else roles[0]
         self._event(room_id, 'room_joined')
+        self._prune_invites(room_id)
         ticket = make_ticket(room_id, b_role, user, self._key(row))
         return f'{row.sprite_url}?t={ticket}'
+
+    @staticmethod
+    def _sig_hash(signature: str) -> str:
+        return hashlib.sha256(signature.encode('utf-8')).hexdigest()
+
+    def _finalize_verdict(self, room_id: str) -> None:
+        self._try_upload_receipt(room_id)
+        self.destroy_room(room_id)
 
     def verdict(self, room_id: str, outcome: str, signature: str, raw_body: bytes) -> None:
         row = self.repo.get(room_id)
         if row is None:
             raise ServiceError(404, 'Room not found')
-        # Once a room is confirmed destroyed its signing key is erased, so a late
-        # callback cannot be authenticated. It is ignored with the same answer
-        # whatever it claims, so it cannot be used to probe the outcome.
+        # Once a room is confirmed destroyed its signing key is erased. Require a
+        # matching stored signature digest BEFORE inspecting outcome so
+        # unauthenticated callers cannot probe post-destroy room outcomes.
         if row.destroyed_at is not None:
-            return  # the key is gone: answer everyone identically, never confirm an outcome
+            if not signature or not row.verdict_sig_hash:
+                raise ServiceError(401, 'Bad signature')
+            if not hmac.compare_digest(row.verdict_sig_hash, self._sig_hash(signature)):
+                raise ServiceError(401, 'Bad signature')
+            if row.outcome == outcome:
+                return
+            raise ServiceError(409, 'Conflicting verdict callback')
         if not row.room_key:
             raise ServiceError(404, 'Room not found')
         if not verify_body(raw_body, signature, self._key(row)):
@@ -424,13 +454,17 @@ class DeskService:
         if row.outcome is not None:
             if row.outcome != outcome:
                 raise ServiceError(409, 'Conflicting verdict callback')
-            self._try_upload_receipt(room_id)
-            self.destroy_room(room_id)
+            threading.Thread(target=self._finalize_verdict, args=(room_id,), daemon=True).start()
             return
-        self.repo.update(room_id, outcome=outcome, status='deciding')
+        self.repo.update(
+            room_id,
+            outcome=outcome,
+            status='deciding',
+            verdict_sig_hash=self._sig_hash(signature),
+        )
         self._event(room_id, 'verdict')
-        self._try_upload_receipt(room_id)
-        self.destroy_room(room_id)
+        self._prune_invites(room_id)
+        threading.Thread(target=self._finalize_verdict, args=(room_id,), daemon=True).start()
 
     def receipt(self, room_id: str, user: str) -> bytes:
         row = self.require_party(room_id, user)
@@ -456,7 +490,8 @@ class DeskService:
             ).encode()
             try:
                 file_id = self.adapters.box.upload_receipt(room_id, receipt)
-            except Exception:
+            except Exception as exc:
+                _log.warning('receipt upload failed room=%s error=%s', room_id, type(exc).__name__)
                 return False
             self.repo.update(room_id, box_file_id=file_id)
             return True
@@ -489,20 +524,19 @@ class DeskService:
         return None
 
     def destroy_room(self, room_id: str) -> bool:
-        """Destroy and verify (404). Single-flight: a second caller while one is running gets False."""
-        with self._destroy_lock:
-            if room_id in self._destroying:
-                return False
-            self._destroying.add(room_id)
+        """Destroy and verify (404). Single-flight per room: a second caller while one runs gets False."""
+        lock = self._destroy_lock_for(room_id)
+        if not lock.acquire(blocking=False):
+            return False
         try:
             return self._destroy_and_verify(room_id)
         finally:
-            with self._destroy_lock:
-                self._destroying.discard(room_id)
+            lock.release()
 
     def _destroy_and_verify(self, room_id: str) -> bool:
         row = self.repo.get(room_id)
         if row is None or row.destroyed_at is not None:
+            self._prune_invites(room_id)
             return True
         try:
             try:
@@ -510,7 +544,7 @@ class DeskService:
                 self._event(room_id, 'delete_sent')
             except Exception as exc:
                 _log.warning(
-                    'destroy request failed room=%s sprite=%s status=%s',
+                    'destroy check failed room=%s sprite=%s status=%s',
                     room_id,
                     row.sprite_name,
                     getattr(exc, 'args', ('unknown',))[0],
@@ -523,6 +557,7 @@ class DeskService:
                         room_id, status='done', destroyed_at=int(time.time()), room_key=''
                     )
                     self._event(room_id, 'verify_404')
+                    self._prune_invites(room_id)
                     _log.info('destroy confirmed room=%s sprite=%s', room_id, row.sprite_name)
                     return True
                 if time.monotonic() >= deadline:

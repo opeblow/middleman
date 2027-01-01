@@ -175,7 +175,11 @@ def test_late_verdict_callback_is_not_an_outcome_oracle(local_app: LocalApp) -> 
     for outcome in ('overlap', 'no_overlap'):
         junk = json.dumps({'room': rid, 'outcome': outcome}, separators=(',', ':')).encode()
         answers.add(_post_raw(app, '/api/verdict', junk, 'not-a-signature'))
-    assert answers == {200}, 'identical answers: no confirmation of the real outcome'
+    assert answers == {401}, 'identical refusals: no confirmation of the real outcome'
+    # The genuine room can still replay its own callback (idempotent), and a conflicting one is refused.
+    assert _post_raw(app, '/api/verdict', body, sig) == 200
+    wrong, wrong_sig = _signed(app, rid, {'room': rid, 'outcome': 'no_overlap'})
+    assert _post_raw(app, '/api/verdict', wrong, wrong_sig) == 401
     assert _status(app, rid, alice)['outcome'] == 'overlap'
 
 

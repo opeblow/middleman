@@ -95,6 +95,10 @@ https://mm-desk-catam.sprites.app
 
 Room state lives only in a plain JSON file (`state.json`) on the room Sprite's disk, unencrypted, until the Sprite is destroyed. After the verdict is reported the desk destroys the room and only then, when the Sprites API answers 404, shows it as destroyed. The desk never holds the limits. Before and after screenshots of this review are in `docs/review/screens/`.
 
+### Verification and audit report
+
+The Desk exposes a public verification page at `/tests` (and JSON at `/api/tests`) documenting automated suite results (`pytest`, `mypy`, `ruff`), honest live sponsor status, and the audit remediation register. Regenerate the bundled report with `python scripts/generate_test_report.py`.
+
 ## Built with the sponsors
 
 | Sponsor | Role | Implementing files |
@@ -143,8 +147,8 @@ Whether that satisfies "a personal agent that lives on a Sprite" is for the orga
 
 ### Tested with fakes
 
-- 253 tests pass on the review branch (235 unit and integration with fake adapters, 18 browser tests in real Chrome; baseline at `1ffdd66`: 133 unit and integration).
-- mypy: no issues found in 40 source files.
+- 265 tests pass on the review branch, merged with upstream `7a8b874` (247 unit and integration with fake adapters, 18 browser tests in real Chrome; baseline at `1ffdd66`: 133 unit and integration).
+- mypy: no issues found in 41 source files.
 - ruff: all checks passed.
 - The review branch additions (solo demo, lifecycle states, privacy receipt, retry-destroy, inference guard) are verified locally and with fakes only; none has been run against live Fly.io.
 - CI: latest run on master (commit `1ffdd66`) completed success.
@@ -206,7 +210,7 @@ python -m ruff format --check src tests scripts
 - HttpOnly, Secure, SameSite=Lax session cookie; CSRF on POSTs; OAuth state.
 - 128-bit invite, stored hashed, single use; B must differ from A; all user text escaped.
 - Audio capped at 2 MB, never written to disk; request bodies never logged; one seal per role.
-- ROOM_KEY: random per-room signing secret. It is written to the room Sprite **and held in the desk database** until destruction is confirmed (so the desk operator is trusted; see the privacy receipt). Never logged; deleted from the desk DB on confirmed destroy.
+- `ROOM_KEY`: random per-room signing secret. It is written to the room Sprite **and held in the desk database** until destruction is confirmed (so the desk operator is trusted; see the privacy receipt). Never logged; erased from the desk DB upon confirmed destruction, leaving only a one-way digest of the verdict signature so an authentic late replay can be recognised without exposing the outcome.
 - No API key in any file, env var on a Sprite, log, or git.
 - Limits travel browser to room only; desk never receives, stores, or logs them.
 - Never show "destroyed" unless the Sprites API `GET /v1/sprites/{name}` returns 404. Otherwise the room shows "Destruction NOT confirmed" with a retry.

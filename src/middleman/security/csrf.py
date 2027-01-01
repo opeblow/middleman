@@ -5,8 +5,9 @@ import hmac
 import secrets
 
 
-def csrf_token(session_user: str, secret: bytes) -> str:
-    return hmac.new(secret, f'csrf:{session_user}'.encode(), hashlib.sha256).hexdigest()
+def csrf_token(session_user: str, secret: bytes, session_id: str = '') -> str:
+    msg = f'csrf:{session_user}:{session_id}' if session_id else f'csrf:{session_user}'
+    return hmac.new(secret, msg.encode(), hashlib.sha256).hexdigest()
 
 
 def random_csrf_token() -> str:

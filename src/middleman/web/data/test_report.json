@@ -1,0 +1,460 @@
+{
+  "generated_at": "2027-01-01T01:11:06Z",
+  "commit": "10bb065",
+  "python_version": "3.12.3",
+  "summary": {
+    "automated_passed": 145,
+    "automated_failed": 0,
+    "automated_skipped": 0,
+    "checks_passed": 5,
+    "checks_total": 5,
+    "audit_fixed": 13,
+    "audit_total": 13
+  },
+  "checks": [
+    {
+      "id": "unit",
+      "name": "Unit tests",
+      "command": "python -m pytest tests/unit -q",
+      "status": "pass",
+      "passed": 116,
+      "failed": 0,
+      "skipped": 0,
+      "duration_seconds": 0.84,
+      "details": "116 passed in 0.20s",
+      "suites": [
+        {
+          "file": "tests/unit/test_amounts.py",
+          "passed": 40,
+          "failed": 0,
+          "skipped": 0,
+          "failures": []
+        },
+        {
+          "file": "tests/unit/test_audit_fixes.py",
+          "passed": 11,
+          "failed": 0,
+          "skipped": 0,
+          "failures": []
+        },
+        {
+          "file": "tests/unit/test_conditions.py",
+          "passed": 6,
+          "failed": 0,
+          "skipped": 0,
+          "failures": []
+        },
+        {
+          "file": "tests/unit/test_config.py",
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0,
+          "failures": []
+        },
+        {
+          "file": "tests/unit/test_deepgram_adapter.py",
+          "passed": 1,
+          "failed": 0,
+          "skipped": 0,
+          "failures": []
+        },
+        {
+          "file": "tests/unit/test_deploy_desk.py",
+          "passed": 9,
+          "failed": 0,
+          "skipped": 0,
+          "failures": []
+        },
+        {
+          "file": "tests/unit/test_desk_launch.py",
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0,
+          "failures": []
+        },
+        {
+          "file": "tests/unit/test_desk_seeding.py",
+          "passed": 2,
+          "failed": 0,
+          "skipped": 0,
+          "failures": []
+        },
+        {
+          "file": "tests/unit/test_destroy_room.py",
+          "passed": 2,
+          "failed": 0,
+          "skipped": 0,
+          "failures": []
+        },
+        {
+          "file": "tests/unit/test_pinecone_adapter.py",
+          "passed": 10,
+          "failed": 0,
+          "skipped": 0,
+          "failures": []
+        },
+        {
+          "file": "tests/unit/test_room_recovery.py",
+          "passed": 1,
+          "failed": 0,
+          "skipped": 0,
+          "failures": []
+        },
+        {
+          "file": "tests/unit/test_rules.py",
+          "passed": 12,
+          "failed": 0,
+          "skipped": 0,
+          "failures": []
+        },
+        {
+          "file": "tests/unit/test_security.py",
+          "passed": 8,
+          "failed": 0,
+          "skipped": 0,
+          "failures": []
+        },
+        {
+          "file": "tests/unit/test_sprites_adapter.py",
+          "passed": 6,
+          "failed": 0,
+          "skipped": 0,
+          "failures": []
+        }
+      ]
+    },
+    {
+      "id": "integration",
+      "name": "Integration tests",
+      "command": "python -m pytest tests/integration -q",
+      "status": "pass",
+      "passed": 29,
+      "failed": 0,
+      "skipped": 0,
+      "duration_seconds": 26.68,
+      "details": "29 passed in 26.19s",
+      "suites": [
+        {
+          "file": "tests/integration/test_active_room.py",
+          "passed": 2,
+          "failed": 0,
+          "skipped": 0,
+          "failures": []
+        },
+        {
+          "file": "tests/integration/test_flow.py",
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0,
+          "failures": []
+        },
+        {
+          "file": "tests/integration/test_limits.py",
+          "passed": 7,
+          "failed": 0,
+          "skipped": 0,
+          "failures": []
+        },
+        {
+          "file": "tests/integration/test_mistletoe.py",
+          "passed": 5,
+          "failed": 0,
+          "skipped": 0,
+          "failures": []
+        },
+        {
+          "file": "tests/integration/test_pages.py",
+          "passed": 3,
+          "failed": 0,
+          "skipped": 0,
+          "failures": []
+        },
+        {
+          "file": "tests/integration/test_receipt_retry.py",
+          "passed": 1,
+          "failed": 0,
+          "skipped": 0,
+          "failures": []
+        },
+        {
+          "file": "tests/integration/test_room_urls.py",
+          "passed": 1,
+          "failed": 0,
+          "skipped": 0,
+          "failures": []
+        },
+        {
+          "file": "tests/integration/test_type.py",
+          "passed": 6,
+          "failed": 0,
+          "skipped": 0,
+          "failures": []
+        }
+      ]
+    },
+    {
+      "id": "e2e",
+      "name": "Browser E2E tests (Playwright)",
+      "command": "python -m pytest tests/e2e -q",
+      "status": "skipped",
+      "passed": 0,
+      "failed": 0,
+      "skipped": 0,
+      "duration_seconds": 0.0,
+      "details": "Run with --include-e2e when Playwright Chromium is available.",
+      "suites": []
+    },
+    {
+      "id": "mypy",
+      "name": "Type check (mypy strict)",
+      "command": "python -m mypy src",
+      "status": "pass",
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "duration_seconds": 0.26,
+      "details": "Success: no issues found in 36 source files",
+      "suites": []
+    },
+    {
+      "id": "ruff_lint",
+      "name": "Lint (ruff check)",
+      "command": "python -m ruff check src tests scripts",
+      "status": "pass",
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "duration_seconds": 0.06,
+      "details": "All checks passed!",
+      "suites": []
+    },
+    {
+      "id": "ruff_format",
+      "name": "Format (ruff format --check)",
+      "command": "python -m ruff format --check src tests scripts",
+      "status": "pass",
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "duration_seconds": 0.02,
+      "details": "73 files already formatted",
+      "suites": []
+    }
+  ],
+  "live_verification": [
+    {
+      "item": "Desk live deployment",
+      "sponsor": "Fly.io Sprites",
+      "status": "pass",
+      "evidence": "Public landing page and /create served at https://mm-desk-catam.sprites.app",
+      "date": "30 Dec 2026 / commit 1ffdd66"
+    },
+    {
+      "item": "Room created",
+      "sponsor": "Fly.io Sprites",
+      "status": "pass",
+      "evidence": "shots.json recorded room_id 2008b3628e90a0f2 and navigation to /room/<id>",
+      "date": "30 Dec 2026 / commit 1ffdd66"
+    },
+    {
+      "item": "Invite & second sign-in",
+      "sponsor": "WorkOS AuthKit",
+      "status": "pass",
+      "evidence": "Party B joined via invite URL and reached room entry screen (film_05_b_entry.png)",
+      "date": "30 Dec 2026 / commit 1ffdd66"
+    },
+    {
+      "item": "Typed limit & verdict",
+      "sponsor": "Room rules (Python)",
+      "status": "pass",
+      "evidence": "850,000 vs 800,000 produced verdict \"You overlap\" on both browsers",
+      "date": "30 Dec 2026 / commit 1ffdd66"
+    },
+    {
+      "item": "Room destroyed (404 check)",
+      "sponsor": "Fly.io Sprites",
+      "status": "partial",
+      "evidence": "Desk showed gone screen, but direct GET returned HTTP 200 at check time (not 404)",
+      "date": "30 Dec 2026 / commit 1ffdd66"
+    },
+    {
+      "item": "Voice input & TTS",
+      "sponsor": "Deepgram",
+      "status": "pending",
+      "evidence": "Not yet verified live (launch film used typed input only)",
+      "date": "\u2014"
+    },
+    {
+      "item": "Condition suggestions query",
+      "sponsor": "Pinecone",
+      "status": "pending",
+      "evidence": "Implemented and tested with fake HTTP; no live query evidence recorded yet",
+      "date": "\u2014"
+    },
+    {
+      "item": "Receipt upload & download",
+      "sponsor": "Box",
+      "status": "pending",
+      "evidence": "folder_id bug fixed (defaults to \"0\"); not yet verified against live Box folder",
+      "date": "\u2014"
+    },
+    {
+      "item": "Mistletoe yes/no flow",
+      "sponsor": "Room rules (Python)",
+      "status": "pending",
+      "evidence": "Verified in unit/integration/e2e fakes; live-site run used rent mode only",
+      "date": "\u2014"
+    }
+  ],
+  "audit_findings": [
+    {
+      "id": "H-01",
+      "severity": "high",
+      "title": "Unauthenticated post-destroy verdict oracle",
+      "location": "src/middleman/desk/services.py, repository.py",
+      "status": "fixed",
+      "resolution": "Store SHA-256 digest of verified X-Signature before erasing ROOM_KEY; reject post-destroy replays without a matching signature with 401 before comparing outcomes.",
+      "verified_by": "tests/unit/test_audit_fixes.py::test_post_destroy_verdict_requires_signature"
+    },
+    {
+      "id": "H-02",
+      "severity": "high",
+      "title": "Synchronous sweep() on every HTTP request & concurrent destroy storms",
+      "location": "src/middleman/desk/routes.py, services.py, server.py",
+      "status": "fixed",
+      "resolution": "Removed synchronous sweep() from HTTP dispatch and get_room(); added per-room destroy locks and a single background sweeper thread.",
+      "verified_by": "tests/unit/test_audit_fixes.py::test_destroy_room_is_serialized_per_room"
+    },
+    {
+      "id": "H-03",
+      "severity": "high",
+      "title": "Room self-destructs mid-verdict HTTP callback",
+      "location": "src/middleman/desk/services.py, room/routes.py",
+      "status": "fixed",
+      "resolution": "Desk verdict() persists outcome and schedules receipt upload + destruction asynchronously before returning 200; room dispatches report_if_ready() off the POST handler thread.",
+      "verified_by": "tests/unit/test_audit_fixes.py::test_verdict_returns_before_slow_destroy"
+    },
+    {
+      "id": "H-04",
+      "severity": "high",
+      "title": "Real-mode Box adapter sent empty parent folder_id=\"\" and swallowed errors",
+      "location": "src/middleman/config.py, adapters/box.py, factory.py, desk/services.py",
+      "status": "fixed",
+      "resolution": "Wired BOX_RECEIPTS_FOLDER_ID into Config and RealBoxAdapter (defaulting to \"0\") and added sanitized warning logging on upload failure.",
+      "verified_by": "tests/unit/test_audit_fixes.py::test_box_folder_id_defaults_to_root_and_overrides"
+    },
+    {
+      "id": "M-01",
+      "severity": "medium",
+      "title": "Unvalidated Content-Length in _hear, /auth/logout, and _fake_login_post",
+      "location": "src/middleman/room/routes.py, desk/routes.py",
+      "status": "fixed",
+      "resolution": "Routed all three handlers through http_util.read_body() with strict size caps and negative/non-integer rejection.",
+      "verified_by": "tests/unit/test_audit_fixes.py::test_read_body_rejects_negative_and_bad_lengths"
+    },
+    {
+      "id": "M-02",
+      "severity": "medium",
+      "title": "Static per-user CSRF token, backslash open-redirect, unbounded OAuth map",
+      "location": "src/middleman/security/sessions.py, csrf.py, desk/routes.py",
+      "status": "fixed",
+      "resolution": "Bound CSRF tokens to per-session sid claims, rejected backslash/control-char/scheme next URLs, and capped pending OAuth states at 1,000.",
+      "verified_by": "tests/unit/test_audit_fixes.py::test_session_bound_csrf_and_safe_next_redirect"
+    },
+    {
+      "id": "M-03",
+      "severity": "medium",
+      "title": "Float truncation in parse_amount (\"4.1 million\" -> 4099999), brittle word parser & condition whitespace typos",
+      "location": "src/middleman/domain/amounts.py, conditions.py",
+      "status": "fixed",
+      "resolution": "Switched scaled decimals to exact Decimal math, validated thousand commas, fixed trailing-phrase spoken numbers, and trimmed \" toilets\" / \" NEPA\".",
+      "verified_by": "tests/unit/test_audit_fixes.py::test_amount_precision_and_condition_cleanliness"
+    },
+    {
+      "id": "M-04",
+      "severity": "medium",
+      "title": "ACTIVE_STATUSES omitted destroy_failed and invites dict was never pruned",
+      "location": "src/middleman/desk/repository.py, services.py",
+      "status": "fixed",
+      "resolution": "Aligned ACTIVE_STATUSES with active_room() by including destroy_failed and pruned in-memory invites on join, fail, and destroy.",
+      "verified_by": "tests/unit/test_audit_fixes.py::test_destroy_failed_counts_active_and_prunes_invites"
+    },
+    {
+      "id": "M-05",
+      "severity": "medium",
+      "title": "1.43 MB base64-inlined room HTML, double-escaped labels, and 1.5s polling DOM clobber",
+      "location": "src/middleman/desk/bundle.py, room/routes.py, desk/routes.py",
+      "status": "fixed",
+      "resolution": "Served room artwork via GET assets/speak.{webp,png}, cached room_files() reads, removed double escaping in createTextNode, and rendered invite/verdict controls once per state transition.",
+      "verified_by": "tests/unit/test_audit_fixes.py::test_room_page_avoids_base64_and_double_escape"
+    },
+    {
+      "id": "L-01",
+      "severity": "low",
+      "title": "Runtime local_state SQLite DBs and room JSONs committed to git",
+      "location": ".gitignore, local_state/",
+      "status": "fixed",
+      "resolution": "Untracked local_state/ artifacts and added local_state/ to .gitignore.",
+      "verified_by": "git status / .gitignore"
+    },
+    {
+      "id": "L-02",
+      "severity": "low",
+      "title": "8 unreferenced template and CSS files in src/middleman/web/",
+      "location": "src/middleman/web/templates/, static/css/",
+      "status": "fixed",
+      "resolution": "Removed dead gone/speak/verdict templates and unused stylesheets.",
+      "verified_by": "scripts/deploy_desk.py file set"
+    },
+    {
+      "id": "L-03",
+      "severity": "low",
+      "title": "scripts/destroy_rooms.py was a print-only stub",
+      "location": "scripts/destroy_rooms.py",
+      "status": "fixed",
+      "resolution": "Preserved safe dry-run default and implemented --apply to destroy Sprites, verify 404, and update desk SQLite.",
+      "verified_by": "tests/unit/test_audit_fixes.py::test_destroy_rooms_script_dry_run_default"
+    },
+    {
+      "id": "L-04",
+      "severity": "low",
+      "title": "Documentation drift across README, SECURITY, ARCHITECTURE, and SETUP",
+      "location": "README.md, SECURITY.md, docs/ARCHITECTURE.md, docs/SETUP.md",
+      "status": "fixed",
+      "resolution": "Aligned state.json, ROOM_KEY, Pinecone status, Sprites token scope, BOX_RECEIPTS_FOLDER_ID, and background sweeper docs.",
+      "verified_by": "Manual doc review"
+    }
+  ],
+  "security_invariants": [
+    {
+      "control": "Limits never reach the Desk",
+      "status": "pass",
+      "notes": "Verified in integration tests with fakes: amounts are absent from desk SQLite, desk responses, and receipts."
+    },
+    {
+      "control": "Authenticated post-destroy verdict replays",
+      "status": "pass",
+      "notes": "Verdict signature digest is verified before inspecting outcomes, eliminating unauthenticated outcome probing."
+    },
+    {
+      "control": "Session-bound CSRF & strict cookie flags",
+      "status": "pass",
+      "notes": "HttpOnly, SameSite=Lax (Secure in real mode), per-session sid-bound CSRF tokens, and validated next redirects."
+    },
+    {
+      "control": "Atomic capacity & single-use invite claims",
+      "status": "pass",
+      "notes": "SQLite BEGIN IMMEDIATE transactions enforce max 2 concurrent rooms and prevent race conditions on invite join."
+    },
+    {
+      "control": "Operator / host trust boundary",
+      "status": "partial",
+      "notes": "Honest limitation: room state and active ROOM_KEY are not encrypted against a compromised Fly/Sprites host operator."
+    },
+    {
+      "control": "Live 404 destruction confirmation",
+      "status": "partial",
+      "notes": "Verified with fakes; live Sprite check recorded HTTP 200 at film time and requires re-verification after async destroy fix."
+    }
+  ]
+}

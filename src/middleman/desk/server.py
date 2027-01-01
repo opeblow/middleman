@@ -45,9 +45,13 @@ def main() -> None:
         threading.Thread(
             target=seed_conditions, args=(context.adapters.pinecone,), daemon=True
         ).start()
-    Steward(context.service).start()  # acts on its own, not only when someone visits
+    steward = Steward(context.service)
+    steward.start()  # acts on its own, not only when someone visits
     server = make_server(context, '0.0.0.0', int(os.environ.get('PORT', '8765')))
-    server.serve_forever()
+    try:
+        server.serve_forever()
+    finally:
+        steward.stop()
 
 
 if __name__ == '__main__':

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
@@ -13,7 +14,9 @@ from middleman.http_util import (
     HttpError,
     escape,
     parse_query,
+    read_body,
     read_json,
+    send_bytes,
     send_html,
     send_json,
 )
@@ -75,7 +78,7 @@ function renderConditions(suggested){
     const wrap = document.createElement('label'); wrap.className='cond';
     const cb = document.createElement('input'); cb.type='checkbox'; cb.value=c.id; cb.checked=suggested.slice(0,5).includes(c.id);
     const stance = document.createElement('select'); stance.innerHTML='<option value="need">Need</option><option value="refuse">Refuse</option>';
-    wrap.append(cb, document.createTextNode(' '+esc(c.label)+' '), stance); box.append(wrap);
+    wrap.append(cb, document.createTextNode(' '+c.label+' '), stance); box.append(wrap);
   }
 }
 renderConditions([]);
@@ -212,6 +215,11 @@ def make_handler(
                 if method == 'GET' and path.endswith('/health'):
                     send_json(self, 200, {'ok': True})
                     return
+                if method == 'GET' and (
+                    path.endswith('/assets/speak.webp') or path.endswith('/assets/speak.png')
+                ):
+                    self._asset(path.rsplit('/', 1)[-1])
+                    return
                 if method == 'GET' and (path == '/' or path.endswith('/r/' + name + '/')):
                     self._entry(name, query)
                     return
@@ -231,6 +239,18 @@ def make_handler(
                 send_json(self, exc.status, {'message': exc.message})
             except Exception:
                 send_json(self, 500, {'message': 'Room error'})
+
+        def _asset(self, filename: str) -> None:
+            mime_map = {'speak.webp': 'image/webp', 'speak.png': 'image/png'}
+            mime = mime_map.get(filename)
+            if mime is None:
+                send_json(self, 404, {'message': 'Not found'})
+                return
+            target = Path(__file__).resolve().parents[1] / 'web' / 'static' / 'assets' / filename
+            if not target.is_file():
+                send_json(self, 404, {'message': 'Not found'})
+                return
+            send_bytes(self, 200, target.read_bytes(), mime)
 
         def _entry(self, name: str, query: dict[str, str]) -> None:
             service = self._service(name)
@@ -307,17 +327,7 @@ def make_handler(
             ticket = self.headers.get('X-Ticket', '')
             if not isinstance(ticket, str) or not ticket:
                 raise HttpError(400, 'ticket required')
-            length = int(self.headers.get('Content-Length', '0') or '0')
-            if length > MAX_AUDIO_BYTES:
-                remaining = min(length, MAX_AUDIO_BYTES * 4)
-                while remaining > 0:
-                    chunk = self.rfile.read(min(65536, remaining))
-                    if not chunk:
-                        break
-                    remaining -= len(chunk)
-                send_json(self, 413, {'message': 'payload too large'})
-                return
-            data = self.rfile.read(length) if length else b''
+            data = read_body(self, MAX_AUDIO_BYTES)
             content_type = self.headers.get('Content-Type', 'application/octet-stream')
             semantic = self.headers.get('X-Semantic', '') == '1'
             send_json(self, 200, service.hear(ticket, data, content_type, semantic))
@@ -345,7 +355,7 @@ def make_handler(
             )
             send_json(self, 200, result)
             self.wfile.flush()
-            service.report_if_ready()
+            threading.Thread(target=service.report_if_ready, daemon=True).start()
 
         def do_GET(self) -> None:
             self._dispatch('GET')

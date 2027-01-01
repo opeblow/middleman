@@ -147,17 +147,17 @@ the API and the tests cannot disagree. Phases and the five stages:
 
 A failed creation whose cleanup also fails stays on the retry list (`destroy_failed`), so a
 half-built Sprite cannot be orphaned. Destroy attempts are single-flight per room and the
-sweeper retries a stuck room at most every 20 s, so one stuck room cannot slow every request.
+Steward retries a stuck room with backoff (20 s, 40 s, ... capped at 5 min; the failure count lives in the journal, so it survives a restart).
 
-Sweep runs on each desk request (non-blocking, one sweeper at a time).
+The sweep runs on a dedicated background thread inside `mm-desk` (the Steward, `desk/steward.py`, every 15 s) with per-room locking, and never blocks incoming HTTP requests. A sleeping Sprite runs no timer, so it catches up on wake.
 
 ## Data flow added in this review
 
 - `POST /api/progress` (room → desk): `{"room","sealed":1|2}` signed with `ROOM_KEY`. A count only;
   monotonic, so replays are harmless; ignored (identically) once the room is destroyed.
-- `POST /api/verdict`: after destruction the key is gone, so a late callback is ignored with the
-  same answer whatever outcome it claims (previously a 200/409 split let anyone who knew a room id
-  test guesses against the stored outcome).
+- `POST /api/verdict`: after destruction the key is gone, so a late callback is authenticated against
+  a stored one-way digest of the original signature *before* the outcome is inspected; anyone else
+  gets 401 whatever they claim, so the stored outcome cannot be probed.
 - `GET /api/rooms/{id}/privacy`: what was revealed, never sent to the desk, which third parties may
   have touched it, and what is explicitly **not claimed**. Destruction state is read live.
 - `POST /api/rooms/{id}/retry-destroy` (CSRF, either party): re-runs destroy-and-verify.
@@ -180,10 +180,11 @@ Desk SQLite (`desk/repository.py`):
 
 ```
 rooms(id TEXT PK, sprite_name TEXT, sprite_url TEXT, mode TEXT,
-      a_user TEXT, b_user TEXT, invite_hash TEXT, room_key TEXT,
+      a_role TEXT, a_user TEXT, b_user TEXT, invite_hash TEXT, room_key TEXT,
       status TEXT, outcome TEXT, box_file_id TEXT,
-      created_at INT, expires_at INT, destroyed_at INT)
+      created_at INT, expires_at INT, destroyed_at INT, verdict_sig_hash TEXT)
 invite_hash = SHA-256(random 128-bit), stored hashed, single use
+verdict_sig_hash = SHA-256(X-Signature), authenticates post-destroy replays
 ```
 
 Room `state.json` (dies with the Sprite), written atomically:

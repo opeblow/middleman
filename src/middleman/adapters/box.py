@@ -9,9 +9,9 @@ from .http import UnverifiedAdapterError, _request
 class BoxAdapter:
     """Real adapter: upload/read receipts via Box connector gateway (spike to confirm)."""
 
-    def __init__(self, gateway: str, folder_id: str = '') -> None:
+    def __init__(self, gateway: str, folder_id: str = '0') -> None:
         self.gateway = gateway.rstrip('/')
-        self.folder_id = folder_id
+        self.folder_id = folder_id.strip() or '0'
 
     def upload_receipt(self, name: str, content: bytes) -> str:
         if not self.gateway:

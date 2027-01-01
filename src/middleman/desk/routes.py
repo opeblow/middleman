@@ -31,13 +31,26 @@ from middleman.security.sessions import (
     cookie_header,
     read_cookie,
     sign_session,
-    verify_session,
+    verify_session_claims,
 )
 
 from .repository import PAIR_DECISION_LIMIT
 from .services import DeskService, ServiceError
+from .test_report import load_test_report, render_tests_page
 
 _WEB = Path(__file__).resolve().parents[1] / 'web' / 'templates'
+_MAX_PENDING_OAUTH = 1000
+
+
+def _safe_next(raw: str) -> str:
+    if not raw or not raw.startswith('/') or raw.startswith('//') or '\\' in raw:
+        return '/'
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in raw):
+        return '/'
+    parts = urllib.parse.urlsplit(raw)
+    if parts.scheme or parts.netloc:
+        return '/'
+    return raw
 
 
 @dataclass
@@ -60,33 +73,40 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
             raw = self.headers.get('Cookie', '')
             return read_cookie(raw)
 
-        def _user(self) -> str | None:
+        def _session(self) -> tuple[str, str] | None:
             tok = self._cookie()
             if not tok:
                 return None
             try:
-                return verify_session(tok, config.secret)
+                return verify_session_claims(tok, config.secret)
             except ValueError:
                 return None
 
-        def _require_user(self) -> str:
-            user = self._user()
-            if user is None:
-                raise HttpError(401, 'Sign in first')
-            return user
+        def _user(self) -> str | None:
+            claims = self._session()
+            return claims[0] if claims is not None else None
 
-        def _csrf_html(self, user: str) -> str:
-            tok = csrf_token(user, config.secret)
+        def _require_session(self) -> tuple[str, str]:
+            claims = self._session()
+            if claims is None:
+                raise HttpError(401, 'Sign in first')
+            return claims
+
+        def _require_user(self) -> str:
+            return self._require_session()[0]
+
+        def _csrf_html(self, user: str, sid: str) -> str:
+            tok = csrf_token(user, config.secret, sid)
             return f'<input type="hidden" name="csrf" value="{escape(tok)}">'
 
-        def _check_form_csrf(self, user: str, fields: dict[str, list[str]]) -> None:
+        def _check_form_csrf(self, user: str, sid: str, fields: dict[str, list[str]]) -> None:
             provided = fields.get('csrf', [''])[0]
-            if not verify_csrf(csrf_token(user, config.secret), provided):
+            if not verify_csrf(csrf_token(user, config.secret, sid), provided):
                 raise HttpError(403, 'Bad CSRF token')
 
-        def _check_header_csrf(self, user: str) -> None:
+        def _check_header_csrf(self, user: str, sid: str) -> None:
             provided = self.headers.get('X-CSRF-Token', '')
-            if not verify_csrf(csrf_token(user, config.secret), provided):
+            if not verify_csrf(csrf_token(user, config.secret, sid), provided):
                 raise HttpError(403, 'Bad CSRF token')
 
         def _template(self, name: str, *, script: str = '') -> str:
@@ -97,11 +117,16 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
 
         def _dispatch(self, method: str) -> None:
             try:
-                ctx.service.sweep()
                 path, query = parse_query(self.path)
                 segments = [s for s in path.split('/') if s]
                 if method == 'GET' and path == '/health':
                     send_json(self, 200, {'ok': True})
+                    return
+                if method == 'GET' and path == '/tests':
+                    send_html(self, 200, render_tests_page())
+                    return
+                if method == 'GET' and path == '/api/tests':
+                    send_json(self, 200, load_test_report())
                     return
                 if method == 'GET' and path in ('/', '/index.html'):
                     script = '<script src="/static/js/app.js"></script>'
@@ -148,11 +173,12 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
                     self._fake_login_post()
                     return
                 if method == 'POST' and path == '/auth/logout':
-                    user = self._user()
-                    if user is not None:
-                        length = int(self.headers.get('Content-Length', '0') or '0')
-                        fields = parse_qs(self.rfile.read(length).decode('utf-8')) if length else {}
-                        self._check_form_csrf(user, fields)
+                    claims = self._session()
+                    if claims is not None:
+                        user, sid = claims
+                        raw_body = read_body(self, MAX_JSON_BYTES)
+                        fields = parse_qs(raw_body.decode('utf-8')) if raw_body else {}
+                        self._check_form_csrf(user, sid, fields)
                     redirect(
                         self, '/', {'Set-Cookie': clear_cookie_header(secure=config.secure_cookies)}
                     )
@@ -206,9 +232,10 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
             for old_state, pending in tuple(ctx.oauth.items()):
                 if now - pending[2] > 600:
                     ctx.oauth.pop(old_state, None)
-            nxt = query.get('next', '/')
-            if not nxt.startswith('/') or nxt.startswith('//'):
-                nxt = '/'
+            while len(ctx.oauth) >= _MAX_PENDING_OAUTH:
+                oldest = next(iter(ctx.oauth))
+                ctx.oauth.pop(oldest, None)
+            nxt = _safe_next(query.get('next', '/'))
             ctx.oauth[state] = (verifier, nxt, now)
             url = ctx.adapters.workos.authorization_url(
                 state, challenge, f'{config.desk_url}/auth/callback'
@@ -246,10 +273,8 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
             send_html(self, 200, page, {'Content-Security-Policy': policy})
 
         def _fake_login_post(self) -> None:
-            length = int(self.headers.get('Content-Length', '0') or '0')
-            if length > MAX_JSON_BYTES:
-                raise HttpError(413, 'payload too large')
-            fields = parse_qs(self.rfile.read(length).decode('utf-8'))
+            raw_body = read_body(self, MAX_JSON_BYTES)
+            fields = parse_qs(raw_body.decode('utf-8')) if raw_body else {}
             state = fields.get('state', [''])[0]
             user = fields.get('user', [''])[0].strip()
             pending = ctx.oauth.pop(state, None)
@@ -262,17 +287,20 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
             redirect(self, nxt, {'Set-Cookie': cookie_header(token, secure=config.secure_cookies)})
 
         def _create_page(self) -> None:
-            user = self._user()
-            if user is None:
+            claims = self._session()
+            if claims is None:
                 redirect(self, '/auth/login?next=/create')
                 return
+            user, sid = claims
             page = self._template('create.html')
-            page = page.replace('__USER__', escape(user)).replace('__CSRF__', self._csrf_html(user))
+            page = page.replace('__USER__', escape(user)).replace(
+                '__CSRF__', self._csrf_html(user, sid)
+            )
             send_html(self, 200, page)
 
         def _create_room(self) -> None:
-            user = self._require_user()
-            self._check_header_csrf(user)
+            user, sid = self._require_session()
+            self._check_header_csrf(user, sid)
             data = read_json(self)
             mode = data.get('mode')
             role = data.get('role')
@@ -318,8 +346,8 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
             redirect(self, url)
 
         def _room_page(self, room_id: str) -> None:
-            user = self._require_user()
-            csrf = csrf_token(user, config.secret)
+            user, sid = self._require_session()
+            csrf = csrf_token(user, config.secret, sid)
             page = (
                 self._template('room.html')
                 .replace('__ROOM_ID__', escape(room_id))
@@ -328,7 +356,7 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
             send_html(self, 200, page)
 
         def _room_api(self, method: str, segments: list[str]) -> None:
-            user = self._require_user()
+            user, sid = self._require_session()
             room_id = segments[2]
             if method == 'GET' and len(segments) >= 4:
                 tail = segments[3]
@@ -358,7 +386,7 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
                 send_json(self, 200, ctx.service.status(room_id, user))
                 return
             if method == 'POST' and len(segments) == 4 and segments[3] == 'retry-destroy':
-                self._check_header_csrf(user)
+                self._check_header_csrf(user, sid)
                 send_json(self, 200, ctx.service.retry_destroy(room_id, user))
                 return
             send_json(self, 404, {'message': 'Not found'})
@@ -395,8 +423,8 @@ def make_handler(ctx: DeskContext) -> type[BaseHTTPRequestHandler]:
             send_json(self, 200, {'ok': True})
 
         def _cancel_room(self, room_id: str) -> None:
-            user = self._require_user()
-            self._check_header_csrf(user)
+            user, sid = self._require_session()
+            self._check_header_csrf(user, sid)
             ctx.service.cancel_room(room_id, user)
             send_json(self, 200, {'ok': True})
 

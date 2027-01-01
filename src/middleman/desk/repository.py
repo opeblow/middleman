@@ -12,6 +12,7 @@ ACTIVE_STATUSES = (
     'waiting_b',
     'deciding',
     'destroying',
+    'destroy_failed',
 )
 PAIR_DECISION_LIMIT = 2  # decided rooms per pair per mode per window
 PAIR_TOTAL_LIMIT = 4  # decided rooms per pair across all modes per window
@@ -38,6 +39,7 @@ class RoomRow:
     destroyed_at: int | None
     sealed_count: int = 0
     unit: str = ''
+    verdict_sig_hash: str | None = None
 
 
 class Repository:
@@ -62,7 +64,8 @@ class Repository:
                     box_file_id TEXT,
                     created_at INTEGER NOT NULL,
                     expires_at INTEGER NOT NULL,
-                    destroyed_at INTEGER
+                    destroyed_at INTEGER,
+                    verdict_sig_hash TEXT
                 )
                 """
             )
@@ -77,6 +80,8 @@ class Repository:
                 conn.execute('ALTER TABLE rooms ADD COLUMN sealed_count INTEGER NOT NULL DEFAULT 0')
             if 'unit' not in columns:
                 conn.execute("ALTER TABLE rooms ADD COLUMN unit TEXT NOT NULL DEFAULT ''")
+            if 'verdict_sig_hash' not in columns:
+                conn.execute('ALTER TABLE rooms ADD COLUMN verdict_sig_hash TEXT')
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.path, timeout=10)
@@ -187,9 +192,9 @@ class Repository:
         conn.execute(
             """
             INSERT INTO rooms (id, sprite_name, sprite_url, mode, a_role, a_user, b_user,
-                invite_hash, room_key, status, outcome, box_file_id, created_at, expires_at, destroyed_at,
-                unit)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                invite_hash, room_key, status, outcome, box_file_id, created_at, expires_at,
+                destroyed_at, unit, verdict_sig_hash)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 row.id,
@@ -208,6 +213,7 @@ class Repository:
                 row.expires_at,
                 row.destroyed_at,
                 row.unit,
+                row.verdict_sig_hash,
             ),
         )
 
@@ -260,6 +266,7 @@ class Repository:
             'box_file_id',
             'destroyed_at',
             'sealed_count',
+            'verdict_sig_hash',
         }
         unknown = set(fields) - allowed
         if unknown:
@@ -296,4 +303,5 @@ class Repository:
             destroyed_at=raw['destroyed_at'],
             sealed_count=int(raw['sealed_count']),
             unit=str(raw['unit']),
+            verdict_sig_hash=raw['verdict_sig_hash'],
         )

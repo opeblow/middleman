@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F6F7F9">
+  <meta name="description" content="Verification report, automated test results, live sponsor status, and security audit register for The Middleman.">
+  <title>Tests &amp; Audit · The Middleman</title>
+  <link rel="icon" type="image/svg+xml" href="/static/assets/favicon.svg">
+  <link rel="stylesheet" href="/static/css/tokens.css">
+  <link rel="stylesheet" href="/static/css/tests.css">
+</head>
+<body>
+  <header class="tests-header">
+    <a class="wordmark" href="/" aria-label="The Middleman home">MIDDLE<span>MAN</span></a>
+    <nav class="tests-nav" aria-label="Verification sections">
+      <a href="#automated">Automated</a>
+      <a href="#live">Live sponsors</a>
+      <a href="#audit">Audit fixes</a>
+      <a href="#invariants">Invariants</a>
+    </nav>
+    <div class="header-actions">
+      <a class="quiet-link" href="/api/tests">JSON</a>
+      <a class="start-link" href="/create">Start a secret <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+
+  <main class="tests-shell">
+    <section class="tests-hero" aria-labelledby="tests-title">
+      <div class="hero-top">
+        <p class="eyebrow">VERIFICATION &amp; SECURITY AUDIT REPORT</p>
+        __OVERALL_BADGE__
+      </div>
+      <h1 id="tests-title">What passed.<br>What failed.<br><em>Nothing hidden.</em></h1>
+      <p class="hero-lead">
+        Live evidence from automated tests, strict static analysis, sponsor checks, and every issue tracked in our security &amp; architecture audit.
+      </p>
+      <div class="meta-strip">
+        <span>Commit <code>__COMMIT__</code></span>
+        <span>Python <code>__PYTHON_VERSION__</code></span>
+        <span>Generated <code>__GENERATED_AT__</code></span>
+      </div>
+
+      <div class="summary-grid" aria-label="Verification summary">
+        <div class="stat-card">
+          <span class="stat-label">Automated tests passed</span>
+          <strong class="stat-value">__AUTO_PASSED__</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Automated tests failed</span>
+          <strong class="stat-value stat-fail">__AUTO_FAILED__</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Checks green</span>
+          <strong class="stat-value">__CHECKS_RATIO__</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Audit issues fixed</span>
+          <strong class="stat-value">__AUDIT_RATIO__</strong>
+        </div>
+      </div>
+
+      <div class="filter-bar" role="group" aria-label="Filter items by status">
+        <button class="filter-btn is-active" type="button" data-filter="all" aria-pressed="true">All</button>
+        <button class="filter-btn" type="button" data-filter="pass" aria-pressed="false">Passed</button>
+        <button class="filter-btn" type="button" data-filter="fail" aria-pressed="false">Failed</button>
+        <button class="filter-btn" type="button" data-filter="partial" aria-pressed="false">Partial / Pending</button>
+        <button class="filter-btn" type="button" data-filter="fixed" aria-pressed="false">Audit Fixed</button>
+      </div>
+    </section>
+
+    <section class="report-section" id="automated" aria-labelledby="automated-title">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">01 · AUTOMATED SUITES &amp; STATIC ANALYSIS</p>
+          <h2 id="automated-title">Local &amp; CI verification</h2>
+        </div>
+        <span class="section-note">Skipped: __AUTO_SKIPPED__</span>
+      </div>
+      <div class="checks-grid">
+        __CHECKS_HTML__
+      </div>
+    </section>
+
+    <section class="report-section" id="live" aria-labelledby="live-title">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">02 · REAL-SITE &amp; SPONSOR EVIDENCE</p>
+          <h2 id="live-title">Live verification matrix</h2>
+        </div>
+        <span class="section-note">Evidence-only · no unverified live claims</span>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Capability</th>
+              <th>Sponsor / Component</th>
+              <th>Status</th>
+              <th>Evidence</th>
+              <th>Recorded</th>
+            </tr>
+          </thead>
+          <tbody>
+            __LIVE_ROWS__
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="report-section" id="audit" aria-labelledby="audit-title">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">03 · CODEBASE AUDIT REGISTER</p>
+          <h2 id="audit-title">Findings &amp; remediation</h2>
+        </div>
+        <span class="section-note">Tracked in plan.md</span>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Severity</th>
+              <th>Issue</th>
+              <th>Resolution &amp; verification</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            __AUDIT_ROWS__
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="report-section" id="invariants" aria-labelledby="invariants-title">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">04 · TRUST BOUNDARIES</p>
+          <h2 id="invariants-title">Security &amp; privacy invariants</h2>
+        </div>
+        <span class="section-note">Honest boundary statement</span>
+      </div>
+      <div class="invariants-grid">
+        __INVARIANTS_HTML__
+      </div>
+    </section>
+  </main>
+
+  <footer class="tests-footer">
+    <a class="wordmark" href="/">MIDDLE<span>MAN</span></a>
+    <p>Regenerate this report locally with <code>python scripts/generate_test_report.py</code>.</p>
+    <div><a href="/">Home</a><a href="/create">Start a secret</a><a href="/api/tests">Raw JSON</a></div>
+  </footer>
+  <script src="/static/js/tests.js"></script>
+</body>
+</html>

@@ -4,6 +4,7 @@ import base64
 import hashlib
 import hmac
 import json
+import secrets
 import time
 
 SESSION_TTL = 7 * 24 * 3600
@@ -23,17 +24,25 @@ def _b64d(text: str) -> bytes:
 
 
 def sign_session(
-    user: str, secret: bytes, *, ttl: int = SESSION_TTL, now: int | None = None
+    user: str,
+    secret: bytes,
+    *,
+    ttl: int = SESSION_TTL,
+    now: int | None = None,
+    sid: str | None = None,
 ) -> str:
     issued = int(time.time()) if now is None else now
+    session_id = secrets.token_hex(16) if sid is None else sid
     payload = _b64e(
-        json.dumps({'user': user, 'exp': issued + ttl}, separators=(',', ':')).encode('utf-8')
+        json.dumps(
+            {'user': user, 'exp': issued + ttl, 'sid': session_id}, separators=(',', ':')
+        ).encode('utf-8')
     )
     mac = _b64e(hmac.new(secret, payload.encode('ascii'), hashlib.sha256).digest())
     return f'{payload}.{mac}'
 
 
-def verify_session(token: str, secret: bytes, *, now: int | None = None) -> str:
+def verify_session_claims(token: str, secret: bytes, *, now: int | None = None) -> tuple[str, str]:
     if token.count('.') != 1:
         raise SessionError('malformed')
     payload, signature = token.split('.', 1)
@@ -44,14 +53,26 @@ def verify_session(token: str, secret: bytes, *, now: int | None = None) -> str:
         data = json.loads(_b64d(payload))
     except (ValueError, UnicodeDecodeError) as exc:
         raise SessionError('bad payload') from exc
-    if not isinstance(data, dict) or set(data) != {'user', 'exp'}:
+    if not isinstance(data, dict) or set(data) not in ({'user', 'exp'}, {'user', 'exp', 'sid'}):
         raise SessionError('bad fields')
-    if not isinstance(data['user'], str) or not isinstance(data['exp'], int):
+    if (
+        not isinstance(data['user'], str)
+        or not isinstance(data['exp'], int)
+        or isinstance(data['exp'], bool)
+    ):
+        raise SessionError('bad types')
+    sid = data.get('sid', '')
+    if not isinstance(sid, str):
         raise SessionError('bad types')
     current = int(time.time()) if now is None else now
     if data['exp'] <= current:
         raise SessionError('expired')
-    return data['user']
+    return data['user'], sid
+
+
+def verify_session(token: str, secret: bytes, *, now: int | None = None) -> str:
+    user, _ = verify_session_claims(token, secret, now=now)
+    return user
 
 
 def cookie_header(token: str, *, secure: bool = True) -> str:

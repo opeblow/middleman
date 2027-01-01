@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from decimal import Decimal, InvalidOperation
 
 _MAX = 10**12
 _WORDS = {
@@ -53,8 +54,14 @@ class AmountError(ValueError):
     pass
 
 
+_COMMA_RE = re.compile(r'^[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?$')
+
+
 def _normalize_number_token(raw: str, scale: str | None) -> int:
-    cleaned = raw.replace(',', '').strip()
+    stripped = raw.strip()
+    if ',' in stripped and not _COMMA_RE.fullmatch(stripped):
+        raise AmountError('malformed commas')
+    cleaned = stripped.replace(',', '')
     if not re.fullmatch(r'[0-9]+(?:\.[0-9]+)?', cleaned):
         raise AmountError('not a number')
     if '.' in cleaned:
@@ -63,9 +70,13 @@ def _normalize_number_token(raw: str, scale: str | None) -> int:
             # only allow decimals when a scale is present (e.g. 1.2 million)
             if not scale:
                 raise AmountError('decimals require a scale')
-            base = float(cleaned)
-            value = int(base * _SCALE[scale.lower()])
-            return value
+            try:
+                scaled = Decimal(cleaned) * Decimal(_SCALE[scale.lower()])
+            except InvalidOperation as exc:
+                raise AmountError('not a number') from exc
+            if scaled != scaled.to_integral_value():
+                raise AmountError('fractional amount')
+            return int(scaled)
         cleaned = whole
     value = int(cleaned)
     if scale:
@@ -73,20 +84,24 @@ def _normalize_number_token(raw: str, scale: str | None) -> int:
     return value
 
 
-def _words_to_number(text: str) -> int | None:
+def _extract_word_numbers(text: str) -> list[int]:
     if re.search(r'[0-9]', text):
-        return None
+        return []
     tokens = re.findall(r'[a-z]+', text.lower())
     if not tokens:
-        return None
-    # only attempt if it contains actual number words
-    if not any(t in _WORDS for t in tokens):
-        return None
+        return []
+    results: list[int] = []
     total = 0
     current = 0
     seen = False
-    for t in tokens:
-        if t == 'and':
+    for idx, t in enumerate(tokens):
+        if t == 'a' and not seen and idx + 1 < len(tokens):
+            nxt = tokens[idx + 1]
+            if nxt == 'hundred' or nxt in _SCALE:
+                current = 1
+                seen = True
+                continue
+        if t == 'and' and seen:
             continue
         if t in _WORDS:
             n = _WORDS[t]
@@ -101,30 +116,14 @@ def _words_to_number(text: str) -> int | None:
             current = 0
             seen = True
         else:
-            # ignore filler words around number phrases; if mixed badly, bail
             if seen:
-                # allow common trailing currency/commentary words
-                if t in {
-                    'naira',
-                    'ngn',
-                    'no',
-                    'more',
-                    'only',
-                    'year',
-                    'month',
-                    'annum',
-                    'per',
-                    'maximum',
-                    'minimum',
-                    'cap',
-                    'limit',
-                }:
-                    continue
-                return None
-            continue
-    if not seen:
-        return None
-    return total + current
+                results.append(total + current)
+                total = 0
+                current = 0
+                seen = False
+    if seen:
+        results.append(total + current)
+    return results
 
 
 def parse_amount(text: str) -> int:
@@ -144,10 +143,8 @@ def parse_amount(text: str) -> int:
             continue
         candidates.append(val)
 
-    # word-based parse (whole string / phrase)
-    word_val = _words_to_number(text)
-    if word_val is not None:
-        candidates.append(word_val)
+    # word-based parse (extract all spoken number phrases so multiple are flagged ambiguous)
+    candidates.extend(_extract_word_numbers(text))
 
     # dedupe while preserving order
     uniq: list[int] = []
